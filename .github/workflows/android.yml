@@ -55,6 +55,9 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" \
             'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' \
             'emulator' 'system-images;android-35;default;x86_64'
+          # Installing platform-tools does not guarantee adb is on the runner PATH.
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: Run JVM tests, lint and build
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
       - name: Start disposable emulator
