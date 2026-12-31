@@ -7,16 +7,20 @@ synthesized audio is persisted. The notification-only reader has no Internet per
 1. Install the signed preview from the release page. Open Diagnostics and grant
    Android notification access plus permission for SlopeSpeak's own notifications.
    This is broad OS access; the reader processes supported message apps only in
-   an explicitly armed, confirmed session.
+   an explicitly started ride with verified playback route.
 2. Rules > Apps: WhatsApp, WhatsApp Business, Messenger and SMS/RCS start at
    Brief alert (app name only), without adding conversations. Ignore disables
    every rule for that app; choose Sender only or Short message explicitly.
    Existing Preview 17 individual overrides keep their original mode and style.
-3. Home: select the Bluetooth headset and Work or Leisure, then Arm reader.
-   Tap Test notification in 10 seconds and lock the phone. Only if the harmless
-   notification plays through the chosen headset, unlock and tap I heard it -
-   enable notifications. Test disconnect/switch mid-phrase using only synthetic
-   speech; Android routing callbacks can race, so hardware testing is essential.
+3. Home: select your Bluetooth headset and Work or Leisure, then Start ride.
+   Hear "SlopeSpeak ready" in the selected headset; then Announcements on.
+   No manual test session. The startup phrase and each announcement verify
+   the actual output while muted before supplying audible samples. If Android
+   exposes a stable non-placeholder audio device address, a local hash
+   remembers the preferred headset; this is not a route authorization. You
+   can forget the preference. Use Diagnostics > Play sample (including delayed
+   sample for locked screen) to verify disconnect/switch behavior with harmless
+   speech. Hardware testing is still essential; routing can change abruptly.
 4. Receive harmless new messages in the supported apps without discovering each
    conversation. Brief alerts should speak only the app. Rules > Chats lists
    recent eligible conversations while a confirmed session runs. Mark one Work,
@@ -33,9 +37,12 @@ synthesized audio is persisted. The notification-only reader has no Internet per
    changing an app to Ignore; all of its conversations must be silent.
 6. Confirm stale, duplicate, own, media-only, hidden and suspected credential
    notifications do not play. Revoke access or disconnect the headset and
-   confirm the session stops. Mode changes disarm and require explicit rearming.
-   The Quick Settings tile stops a session or opens the app, never auto-starts.
-   Sessions expire after two hours. Music should duck and recover.
+   confirm the session stops. Mode changes clear pending and active speech immediately and apply the new
+   policy to fresh messages. The Quick Settings tile stops a session or opens
+   the app, never auto-starts. Rides expire after eight hours. Music should duck
+   and recover. Diagnostics has a Copy diagnostics button that copies fixed
+   status/reason strings, counts and source modes, not message text, aliases,
+   device names or identifiers.
 7. Check rules persist on restart and app update, the reader is off, and no
    backlog is read. The recent list is intentionally not a message history.
 

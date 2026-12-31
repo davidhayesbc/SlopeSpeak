@@ -2,7 +2,7 @@
 
 A proposed Android notification-to-speech app for selected messages and mountain updates, designed for headphones and pocket-first use.
 
-**Status: M1 app-default and tagged-conversation reader preview.** Manual mode and exact conversation rules, offline speech, user-armed foreground sessions, locked synthetic notification gating, and notification diagnostics. Physical validation is still needed. See [M1 reader test](docs/M1_READER_TEST.md).
+**Status: M1 app-default and tagged-conversation reader preview.** Manual mode and exact conversation rules, offline speech, user-armed foreground sessions, one-tap ride start with headset route verification, and notification diagnostics. Physical validation is still needed. See [M1 reader test](docs/M1_READER_TEST.md).
 
 ## What it will do
 
@@ -16,7 +16,7 @@ A proposed Android notification-to-speech app for selected messages and mountain
 
 [GitHub Actions](https://github.com/davidhayesbc/SlopeSpeak/actions) · [APK releases](https://github.com/davidhayesbc/SlopeSpeak/releases) · [Release and signing setup](docs/RELEASE_SETUP.md)
 
-Home, Rules and Diagnostics support a manual Work/Leisure mode and explicit reader session. Real speech remains off until the user passes and confirms the locked synthetic event test. See [the M1 reader test checklist](docs/M1_READER_TEST.md). The preview release is gated on a dedicated persistent key, successful tests and verified signature.
+Home, Rules and Diagnostics support a manual Work/Leisure mode and explicit reader session. Choose your headset and tap Start ride. A harmless ready announcement verifies the audio route, then enables fresh notifications automatically. No repeated test session. Copy diagnostics exports only status and counters. See [the M1 reader test checklist](docs/M1_READER_TEST.md). The preview release is gated on a dedicated persistent key, successful tests and verified signature.
 
 ## Plan
 

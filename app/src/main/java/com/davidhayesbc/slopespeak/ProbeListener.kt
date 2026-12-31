@@ -25,31 +25,37 @@ class ProbeListener : NotificationListenerService() {
         if (sbn.packageName == packageName) {
             if (sbn.id == PROBE_ID) {
                 ProbeState.probeReceived++
-                ReaderState.receiveProbe?.invoke(sbn.tag)
             }
             return
         }
         if (Build.VERSION.SDK_INT < 36) return
 
-        if (!ReaderState.realEnabled || !RuleStore.valid) return
         val source = MessageSource.fromPackage(sbn.packageName) ?: return
-        val app = RuleStore.apps[source] ?: return
-        if (!app.enabled) return
-        if (sbn.user != Process.myUserHandle()) return
+        if (!ReaderState.armed || !RuleStore.valid) return
+        ReaderState.received++
+        if (!ReaderState.realEnabled) return ReaderState.suppressed("Ride starting; waiting for headset route")
+        val app = RuleStore.apps[source] ?: return ReaderState.suppressed("App settings unavailable")
+        if (!app.enabled) return ReaderState.suppressed("App ignored")
+        if (sbn.user != Process.myUserHandle()) return ReaderState.suppressed("Other profile ignored")
         val n = sbn.notification
-        if (n.category != Notification.CATEGORY_MESSAGE || n.visibility == Notification.VISIBILITY_SECRET ||
-            n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0) return
+        if (n.visibility == Notification.VISIBILITY_SECRET ||
+            n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0)
+            return ReaderState.suppressed("Secret, summary or ongoing notification ignored")
+        if (n.category != Notification.CATEGORY_MESSAGE)
+            return ReaderState.suppressed("Not a message notification")
         val rank = Ranking()
-        if (rankingMap?.getRanking(sbn.key, rank) != true ||
-            rank.importance < NotificationManager.IMPORTANCE_DEFAULT ||
-            !rank.matchesInterruptionFilter() ||
-            rank.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET) return
+        if (rankingMap?.getRanking(sbn.key, rank) != true)
+            return ReaderState.suppressed("Notification ranking unavailable")
+        if (rank.importance < NotificationManager.IMPORTANCE_DEFAULT || !rank.matchesInterruptionFilter() ||
+            rank.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET)
+            return ReaderState.suppressed("Silent, filtered or secret notification ignored")
         // Shortcut or conversation-specific channel only. Never use a generic channel or ambiguous title as identity.
         val shortcut = n.shortcutId?.takeIf { it.isNotBlank() }
         val channel = if (Build.VERSION.SDK_INT >= 30) rank.channel?.conversationId?.takeIf { it.isNotBlank() } else null
         val keys = listOfNotNull(shortcut?.let { "shortcut:$it" }, channel?.let { "conversation:$it" })
             .filter { it.length <= 512 }.map { ConversationKey(source, it) }
         val stable = ReaderRules.stableKey(keys, RuleStore.rules)
+        if (keys.isEmpty()) ReaderState.unidentified++
         if (stable == null && keys.isNotEmpty())
             return ReaderState.suppressed("Conflicting conversation identities")
         // A generic app-only brief alert is safe only if this source has no overrides.
@@ -59,7 +65,7 @@ class ProbeListener : NotificationListenerService() {
             else return ReaderState.suppressed("No stable conversation ID exposed")
         val rule = ReaderRules.resolve(app, RuleStore.rules, RuleStore.tags, key, ReaderState.mode)
             ?: return ReaderState.suppressed("Conversation rule ignored")
-        if (sbn.postTime <= ReaderState.enabledAt) return
+        if (sbn.postTime <= ReaderState.enabledAt) return ReaderState.suppressed("Notification predates active rules")
         // Only the newest explicit MessagingStyle child, after the effective policy allows it.
         val style = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()
             ?: return ReaderState.suppressed("No readable message payload")
@@ -74,9 +80,9 @@ class ProbeListener : NotificationListenerService() {
             ?: return ReaderState.suppressed("Sensitive or unavailable text ignored")
         // Only a fresh eligible message may contribute a title; never retain the body.
         val now = System.currentTimeMillis()
-        if (message.timestamp > now || now - message.timestamp > 30_000L) return
-        if (stable == null) ReaderState.unidentified++
-        else ReaderRules.safeAlias(style.conversationTitle?.toString() ?: person.name?.toString())?.let {
+        if (message.timestamp > now || now - message.timestamp > 30_000L)
+            return ReaderState.suppressed("Message timestamp not fresh")
+        if (stable != null) ReaderRules.safeAlias(style.conversationTitle?.toString() ?: person.name?.toString())?.let {
             ReaderState.observe(Candidate(key, it))
         }
         ReaderState.receiveMessage?.invoke(key, message.timestamp, phrase, sbn.key)

@@ -1,6 +1,5 @@
 package com.davidhayesbc.slopespeak
 
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -29,10 +28,8 @@ import android.speech.tts.UtteranceProgressListener
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.RequiresApi
-import androidx.core.app.NotificationCompat
 import android.service.quicksettings.TileService
 import java.util.Locale
-import java.util.UUID
 
 /** Explicit foreground session, no background service starts, no persisted audio or text. */
 class ReaderService : Service() {
@@ -40,14 +37,13 @@ class ReaderService : Service() {
     private lateinit var audio: AudioManager
     private lateinit var nm: NotificationManager
     private var selected = -1
+    private var selectedFingerprint: String? = null
     private var gain = SpeechGain.DEFAULT_PERCENT
     private var active = false
     private var generation = 0
-    private var probeTag: String? = null
-    private var lockedProbe = false
-    private var synthetic = false
+    private var startup = false
     private val fresh = FreshEvents()
-    private data class Item(val phrase: String, val at: Long, val probe: Boolean, val key: String? = null)
+    private data class Item(val phrase: String, val at: Long, val welcome: Boolean, val key: String? = null)
     private var currentKey: String? = null
     private val pending = ArrayDeque<Item>()
     private var engine: TextToSpeech? = null
@@ -79,7 +75,6 @@ class ReaderService : Service() {
         nm = requireNotNull(getSystemService(NotificationManager::class.java))
         audio.registerAudioDeviceCallback(devices, h)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reader session", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(PROBE_CHANNEL, "Reader test", NotificationManager.IMPORTANCE_DEFAULT))
     }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -93,38 +88,32 @@ class ReaderService : Service() {
         val open = PendingIntent.getActivity(this, 6, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         startForeground(7110, Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_slopespeak)
-            .setContentTitle("SlopeSpeak reader").setContentText("Explicit session; stop whenever needed")
+            .setContentTitle("SlopeSpeak ride").setContentText("Announcements through your selected headset")
             .setContentIntent(open).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(Notification.Action.Builder(null, "Stop reader", stop).build()).build())
+            .addAction(Notification.Action.Builder(null, "Stop ride", stop).build()).build())
         selected = intent?.getIntExtra("device", -1) ?: -1
         gain = SpeechGain.percent(intent?.getIntExtra("gain", SpeechGain.DEFAULT_PERCENT) ?: SpeechGain.DEFAULT_PERCENT)
         ReaderState.mode = if (intent?.getStringExtra("mode") == Mode.Work.name) Mode.Work else Mode.Leisure
         if (Build.VERSION.SDK_INT < 36 || !allowed() || ProbeState.busy || !connected()) {
-            end("Cannot arm: Android 16+, listener, selected headset and normal audio required")
+            end("Cannot start: Android 16+, listener, selected headset and normal audio required")
             return START_NOT_STICKY
         }
         RuleStore.load(this)
         if (!RuleStore.valid) { end("Could not load reader rules"); return START_NOT_STICKY }
         active = true
+        selectedFingerprint = bluetoothOutputs(audio).firstOrNull { it.id == selected }?.let { HeadsetSetup.fingerprint(it) }
+        ReaderState.deviceId = selected
         ReaderState.armed = true
         runCatching { TileService.requestListeningState(this, ComponentName(this, ReaderTile::class.java)) }
-        ReaderState.gatePassed = false
         ReaderState.realEnabled = false
         ReaderState.enabledAt = Long.MAX_VALUE
         ReaderState.announced = 0
         ReaderState.skipped = 0
         ReaderState.unidentified = 0
-        ReaderState.status = "Test-only session; run locked notification test"
-        ReaderState.scheduleProbe = { scheduleProbe() }
-        ReaderState.receiveProbe = { receiveProbe(it) }
-        ReaderState.confirmGate = {
-            if (active && ReaderState.gatePassed && allowed() && connected() && !ReaderState.busy) {
-                ReaderState.enabledAt = System.currentTimeMillis()
-                fresh.clear()
-                ReaderState.realEnabled = true
-                ReaderState.status = "Enabled app notifications"
-            }
-        }
+        ReaderState.received = 0
+        ReaderState.resetReasons()
+        ReaderState.lastDecision = "Waiting for a new message"
+        ReaderState.status = "Connecting to headset"
         ReaderState.receiveMessage = { key, time, phrase, notificationKey ->
             if (active && ReaderState.realEnabled && allowed() && connected() &&
                 fresh.accept(key, time, ReaderState.enabledAt, System.currentTimeMillis())) {
@@ -154,16 +143,42 @@ class ReaderService : Service() {
                 ReaderState.status = "Rules saved; waiting for new messages"
             }
         }
+        ReaderState.changeMode = { mode ->
+            if (active && mode != ReaderState.mode) {
+                pending.clear()
+                ReaderState.queueDepth = 0
+                if (ReaderState.realEnabled && ReaderState.busy) clearUtterance()
+                ReaderState.mode = mode
+                if (ReaderState.realEnabled) {
+                    ReaderState.enabledAt = System.currentTimeMillis()
+                    ReaderState.status = "Announcements on - ${mode.name}"
+                }
+            }
+        }
         ReaderState.stop = { end(it) }
+        // The explicit Start ride action authorizes only this selected output.
+        // Start with a harmless welcome; actual route is verified while muted.
+        // No extra test session or user confirmation is required.
+        pending.addLast(Item("SlopeSpeak ready", SystemClock.elapsedRealtime(), true))
+        ReaderState.queueDepth = pending.size
+        drain()
         h.post(watch)
-        h.postDelayed({ end("Session ended after two hours; re-arm explicitly") }, 2 * 60 * 60 * 1000L)
+        h.postDelayed({ end("Ride ended after eight hours; start again explicitly") }, 8 * 60 * 60 * 1000L)
         return START_NOT_STICKY
+    }
+    private fun enableReader() {
+        ReaderState.enabledAt = System.currentTimeMillis()
+        fresh.clear()
+        ReaderState.realEnabled = true
+        ReaderState.status = "Announcements on - ${ReaderState.mode.name}"
     }
     private fun allowed(): Boolean = ProbeState.listenerConnected && nm.areNotificationsEnabled() &&
         nm.isNotificationListenerAccessGranted(ComponentName(this, ProbeListener::class.java)) &&
         nm.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE &&
         audioContextAllowed(audio, nm)
-    private fun connected() = bluetoothOutputs(audio).any { it.id == selected }
+    private fun connected() = bluetoothOutputs(audio).any {
+        it.id == selected && (selectedFingerprint == null || HeadsetSetup.fingerprint(it) == selectedFingerprint)
+    }
     private val watch = object : Runnable {
         override fun run() {
             if (!active) return
@@ -171,46 +186,12 @@ class ReaderService : Service() {
             h.postDelayed(this, 500)
         }
     }
-    private fun scheduleProbe() {
-        if (!active || ReaderState.realEnabled || ReaderState.busy || probeTag != null) return
-        if (nm.getNotificationChannel(PROBE_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
-            ReaderState.status = "Enable the Reader test notification channel"; return
-        }
-        ReaderState.gatePassed = false
-        val tag = UUID.randomUUID().toString()
-        probeTag = tag
-        ReaderState.status = "Lock the phone now; test notification in 10 seconds"
-        h.postDelayed({
-            if (!active || probeTag != tag) return@postDelayed
-            if (!allowed() || !connected()) return@postDelayed end("Test stopped: context changed")
-            nm.notify(tag, ProbeListener.PROBE_ID, NotificationCompat.Builder(this, PROBE_CHANNEL)
-                .setSmallIcon(R.drawable.ic_slopespeak).setContentTitle("SlopeSpeak synthetic event")
-                .setContentText("Harmless notification test").setSilent(true).setAutoCancel(true).build())
-            h.postDelayed({
-                if (active && probeTag == tag) {
-                    nm.cancel(tag, ProbeListener.PROBE_ID)
-                    probeTag = null
-                    ReaderState.status = "No listener event; check notification access"
-                }
-            }, 5_000)
-        }, 10_000)
-    }
-    private fun receiveProbe(tag: String?) {
-        if (!active || tag == null || tag != probeTag) return
-        probeTag = null
-        nm.cancel(tag, ProbeListener.PROBE_ID)
-        lockedProbe = requireNotNull(getSystemService(KeyguardManager::class.java)).isKeyguardLocked
-        pending.addLast(Item("SlopeSpeak locked notification test. This is a harmless sample.",
-            SystemClock.elapsedRealtime(), true))
-        ReaderState.queueDepth = pending.size
-        drain()
-    }
     private fun drain() {
         if (!active || ReaderState.busy) return
         while (pending.isNotEmpty()) {
             val item = pending.removeFirst()
             ReaderState.queueDepth = pending.size
-            if (SystemClock.elapsedRealtime() - item.at > 30_000 || (!item.probe && !ReaderState.realEnabled)) {
+            if (SystemClock.elapsedRealtime() - item.at > 30_000 || (!item.welcome && !ReaderState.realEnabled)) {
                 ReaderState.suppressed("Expired event ignored")
                 continue
             }
@@ -221,7 +202,7 @@ class ReaderService : Service() {
     }
     @RequiresApi(36)
     private fun begin(item: Item) {
-        synthetic = item.probe
+        startup = item.welcome
         currentKey = item.key
         ReaderState.busy = true
         ReaderState.status = "Preparing local speech"
@@ -361,15 +342,16 @@ class ReaderService : Service() {
         }
     }
     private fun complete() {
-        val probe = synthetic
+        val welcome = startup
         clearUtterance()
-        if (probe) {
-            ReaderState.gatePassed = lockedProbe
-            ReaderState.status = if (lockedProbe) "Locked test completed; confirm hearing only your headset"
-                else "Test completed unlocked; repeat with phone locked"
+        if (welcome) {
+            if (!allowed() || !connected()) return end("Stopped: headset or context changed")
+            bluetoothOutputs(audio).firstOrNull { it.id == selected }?.let { HeadsetSetup.remember(this, it) }
+            enableReader()
         } else {
             ReaderState.announced++
-            ReaderState.status = "Announcement completed"
+            ReaderState.lastDecision = "Announcement played"
+            ReaderState.status = "Announcements on - ${ReaderState.mode.name}"
         }
         drain()
     }
@@ -397,22 +379,18 @@ class ReaderService : Service() {
         active = false
         h.removeCallbacksAndMessages(null)
         clearUtterance()
-        probeTag?.let { nm.cancel(it, ProbeListener.PROBE_ID) }
-        probeTag = null
         pending.clear()
         fresh.clear()
         ReaderState.queueDepth = 0
         ReaderState.armed = false
+        ReaderState.deviceId = null
         runCatching { TileService.requestListeningState(this, ComponentName(this, ReaderTile::class.java)) }
         ReaderState.realEnabled = false
-        ReaderState.gatePassed = false
         ReaderState.enabledAt = Long.MAX_VALUE
         ReaderState.receiveMessage = null
         ReaderState.cancelNotification = null
         ReaderState.policyChanged = null
-        ReaderState.receiveProbe = null
-        ReaderState.scheduleProbe = null
-        ReaderState.confirmGate = null
+        ReaderState.changeMode = null
         ReaderState.stop = null
         ProbeState.route = "No active reader route"
     }
@@ -434,7 +412,6 @@ class ReaderService : Service() {
     }
     companion object {
         const val CHANNEL = "reader-session"
-        const val PROBE_CHANNEL = "reader-synthetic"
         const val STOP = "com.davidhayesbc.slopespeak.STOP_READER"
         fun start(context: Context, device: Int, mode: Mode, gain: Int) {
             if (Build.VERSION.SDK_INT < 36) return

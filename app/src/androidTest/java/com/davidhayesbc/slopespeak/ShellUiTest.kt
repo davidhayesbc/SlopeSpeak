@@ -19,7 +19,7 @@ class ShellUiTest {
 
     @Test fun previewStartsSafeAndCanNavigate() {
         rule.onNodeWithText("Announcements off").assertIsDisplayed()
-        rule.onNodeWithText("Arm reader").assertIsNotEnabled()
+        rule.onNodeWithText("Start ride").assertIsNotEnabled()
         rule.onNodeWithText("Work", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Mode: Work").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Speech volume: 100%").performScrollTo().assertIsDisplayed()
@@ -31,7 +31,6 @@ class ShellUiTest {
         rule.onNodeWithContentDescription("Speech volume").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
         rule.onNodeWithText("Speech volume: 100%").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Test headset now").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Rules", substring = false).performClick()
         rule.onNodeWithText("WhatsApp").performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("Brief alert  ▾").assertCountEquals(4)
@@ -64,11 +63,13 @@ class ShellUiTest {
         rule.onNodeWithText("Only in Work mode").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Never announces").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Diagnostics", substring = false).performClick()
-        rule.onNodeWithText("Notification access").assertIsDisplayed()
-        rule.onNodeWithText("Not granted").assertIsDisplayed()
+        rule.onNodeWithText("Copy diagnostics").assertIsDisplayed()
+        rule.onNodeWithText("Notification access").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Not granted").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Send test notification").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Play sample").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Home", substring = false).performClick()
         rule.onNodeWithText("Mode: Work").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Arm reader").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Start ride").performScrollTo().assertIsNotEnabled()
     }
 }
