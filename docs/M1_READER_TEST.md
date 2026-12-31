@@ -1,63 +1,56 @@
-# M1 selected conversation reader preview
+# M1 app defaults and conversation tags
 
-Start with a stationary test on a Pixel running Android 16 or newer. Use only
-harmless sample messages until the notification and headset paths are verified
-on your own hardware. No message content is logged or persisted by SlopeSpeak.
-The installed offline English TTS engine is used for local synthesis.
+Test while stationary on an Android 16 or newer Pixel with harmless messages.
+The reader remains off whenever the process restarts; no real message text or
+synthesized audio is persisted. The notification-only reader has no Internet permission.
 
-1. Install the signed preview from the release page. The app is OFF after launch
-   or process restart. Keep your previous speech volume; no extra boost was added.
-2. Open Diagnostics. Enable SlopeSpeak in Android Notification access settings
-   yourself. This is a broad permission; the reader ignores other apps and
-   disallowed conversations, and processes selected message text only after an
-   explicit armed session and rule. If Android blocks the setting on a sideloaded
-   app, assess the app-specific restricted-setting prompt; never weaken
-   device-wide security. Allow SlopeSpeak to show its own notifications too.
-3. Open Rules. Choose WhatsApp, WhatsApp Business, Messenger or SMS/RCS, and tap
-   Discover conversation. While the 60-second discovery is open, receive a new
-   harmless message in that app. Select the matching title; the app requires a
-   stable Android shortcut/conversation ID, not just a same-named group. No
-   ID exposed, muted notification, summary or unsupported payload means no
-   readout; no guessing or direct chat access. Add only conversations you
-   actually want. New rules are Off until you choose Both modes, Work only or
-   Leisure only. Default Brief alert announces only the app. Sender only and
-   Short message are explicit choices; don't select private/sensitive chats.
-4. Home: choose the Bluetooth headset, Work or Leisure, and Arm reader.
-   A visible foreground session starts in **test-only** mode. Tap Test
-   notification in 10 seconds, lock the phone while stationary, and listen.
-   The actual notification listener must receive the self-posted harmless
-   notification after lock and hand it to the active reader session. The
-   audio engine uses in-memory synthesis, transient ducking, silent route
-   validation and short streaming writes after actual route confirmation.
-   Unlock and confirm that you heard it in the selected headset before pressing
-   I heard it — enable selected messages. If test status is incomplete or
-   playback is wrong, stop; no actual text is enabled.
-5. While stationary, repeat a synthetic test and disconnect or switch output
-   during speech to check for speaker leakage. The service should stop;
-   re-arm explicitly. Android can reroute before an app sees callbacks, so
-   one test cannot prove absolute privacy. Keep real readouts brief until
-   you have tested this on the actual headset; do not use confidential messages.
-6. After an explicitly verified session, send harmless sample messages from
-   each selected conversation, one allowed Work-only group and an unselected
-   conversation, while locked. Confirm only the selected rules fire, music
-   ducks and resumes, repeat notification updates don't replay, and changing
-   mode or revoking permission stops the session. Check diagnostics for
-   generic skipped/played/queue state only. No real screenshots needed.
-7. Optional: add the SlopeSpeak Quick Settings tile using Android's own edit
-   screen. It stops an active reader; when inactive, it opens the app for
-   explicit device selection and arming. It never silently starts the service.
-   Sessions stop after two hours or on audio context/permission loss and do not
-   auto-restart. No background foreground-service startup is attempted.
+1. Install the signed preview from the release page. Open Diagnostics and grant
+   Android notification access plus permission for SlopeSpeak's own notifications.
+   This is broad OS access; the reader processes supported message apps only in
+   an explicitly armed, confirmed session.
+2. Rules > Apps: WhatsApp, WhatsApp Business, Messenger and SMS/RCS start at
+   Brief alert (app name only), without adding conversations. Ignore disables
+   every rule for that app; choose Sender only or Short message explicitly.
+   Existing Preview 17 individual overrides keep their original mode and style.
+3. Home: select the Bluetooth headset and Work or Leisure, then Arm reader.
+   Tap Test notification in 10 seconds and lock the phone. Only if the harmless
+   notification plays through the chosen headset, unlock and tap I heard it -
+   enable notifications. Test disconnect/switch mid-phrase using only synthetic
+   speech; Android routing callbacks can race, so hardware testing is essential.
+4. Receive harmless new messages in the supported apps without discovering each
+   conversation. Brief alerts should speak only the app. Rules > Chats lists
+   recent eligible conversations while a confirmed session runs. Mark one Work,
+   one Important and one Muted. App default removes an override. Custom keeps an
+   individual mode and speech style. Only selected overrides persist; recent
+   titles and IDs are bounded to 48 in memory and can be cleared.
+5. Rules > Tags: Work applies only in Work, Muted always denies, and Important
+   defaults to both modes. Work/Important speech may inherit the app default or
+   be changed once for all conversations with the tag. Important mode is
+   configurable. An exact override never falls back to a broad allow.
+   Edits cancel current and queued real announcements; new messages use the
+   updated policy. Confirm a muted message does not speak, Work is silent in
+   Leisure and read in Work, and untagged messages follow the default. Test
+   changing an app to Ignore; all of its conversations must be silent.
+6. Confirm stale, duplicate, own, media-only, hidden and suspected credential
+   notifications do not play. Revoke access or disconnect the headset and
+   confirm the session stops. Mode changes disarm and require explicit rearming.
+   The Quick Settings tile stops a session or opens the app, never auto-starts.
+   Sessions expire after two hours. Music should duck and recover.
+7. Check rules persist on restart and app update, the reader is off, and no
+   backlog is read. The recent list is intentionally not a message history.
 
-Known limits: only explicitly allowlisted stable IDs and MessagingStyle
-notifications from the four message packages; no generic fallback from raw
-title/body guesses, no full history, no direct live feed, no replies or cloud
-AI. Secret/low-importance, cross-profile, stale, duplicate, unsupported,
-media-only and suspected code/credential payloads are suppressed. Heuristics
-cannot identify all secrets; don't select a sensitive conversation. No message
-text, audio, notification history or contact data is sent externally or written
-to files by the app; selected rules and titles remain in app-private preferences.
-Audio focus, Bluetooth routing, locked-event and per-app payload behavior are
-physical-device gates, not guaranteed by CI. Android 29–35 retain the M0
-synthetic headset test; real notifications require Android 36 route enumeration.
-Mountain sources are M2.
+Known limits: supported message packages must expose a readable MessagingStyle
+child. A stable Android shortcut/conversation-specific channel ID is needed
+for tagging or sender/message speech. Missing IDs are eligible for an app-only
+brief alert only when the app default is Brief and that source has no
+conversation overrides. Once a rule is configured, unidentified notifications
+for that source fail closed to avoid bypassing Work or Muted. Diagnostics
+counts untaggable alerts. Never substitute an ambiguous title or generic
+channel as conversation identity.
+Notification metadata varies by originating app; actual phone
+validation is required. No full message history, cloud AI, replies or direct
+mountain feeds. Secret/low-importance, cross-profile, stale, summary, duplicate,
+media-only and suspected credential text are suppressed. Heuristics cannot
+identify all secrets: leave message text off for sensitive conversations.
+Physical route/lock screen verification is not implied by emulator CI.
+Android 29-35 retain the M0 synthetic test; actual reader needs Android 36.

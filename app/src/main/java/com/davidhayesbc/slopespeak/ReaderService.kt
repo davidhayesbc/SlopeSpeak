@@ -104,7 +104,7 @@ class ReaderService : Service() {
             return START_NOT_STICKY
         }
         RuleStore.load(this)
-        ReaderState.endDiscovery()
+        if (!RuleStore.valid) { end("Could not load reader rules"); return START_NOT_STICKY }
         active = true
         ReaderState.armed = true
         runCatching { TileService.requestListeningState(this, ComponentName(this, ReaderTile::class.java)) }
@@ -113,6 +113,7 @@ class ReaderService : Service() {
         ReaderState.enabledAt = Long.MAX_VALUE
         ReaderState.announced = 0
         ReaderState.skipped = 0
+        ReaderState.unidentified = 0
         ReaderState.status = "Test-only session; run locked notification test"
         ReaderState.scheduleProbe = { scheduleProbe() }
         ReaderState.receiveProbe = { receiveProbe(it) }
@@ -121,7 +122,7 @@ class ReaderService : Service() {
                 ReaderState.enabledAt = System.currentTimeMillis()
                 fresh.clear()
                 ReaderState.realEnabled = true
-                ReaderState.status = "Selected messages enabled"
+                ReaderState.status = "Enabled app notifications"
             }
         }
         ReaderState.receiveMessage = { key, time, phrase, notificationKey ->
@@ -141,6 +142,16 @@ class ReaderService : Service() {
                 clearUtterance()
                 ReaderState.suppressed("Notification removed; speech cancelled")
                 drain()
+            }
+        }
+        ReaderState.policyChanged = {
+            if (active && ReaderState.realEnabled) {
+                // A changed rule cannot leave speech or messages prepared under the old rule.
+                pending.clear()
+                ReaderState.queueDepth = 0
+                if (ReaderState.busy) clearUtterance()
+                ReaderState.enabledAt = System.currentTimeMillis()
+                ReaderState.status = "Rules saved; waiting for new messages"
             }
         }
         ReaderState.stop = { end(it) }
@@ -398,6 +409,7 @@ class ReaderService : Service() {
         ReaderState.enabledAt = Long.MAX_VALUE
         ReaderState.receiveMessage = null
         ReaderState.cancelNotification = null
+        ReaderState.policyChanged = null
         ReaderState.receiveProbe = null
         ReaderState.scheduleProbe = null
         ReaderState.confirmGate = null

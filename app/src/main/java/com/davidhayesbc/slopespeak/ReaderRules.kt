@@ -16,10 +16,33 @@ enum class ReadStyle(val label: String) { Brief("Brief alert"), Sender("Sender o
 data class ConversationKey(val source: MessageSource, val id: String)
 data class ConversationRule(
     val key: ConversationKey, val alias: String,
-    val mode: RuleMode = RuleMode.Off, val style: ReadStyle = ReadStyle.Brief
+    val mode: RuleMode = RuleMode.Off, val style: ReadStyle = ReadStyle.Brief,
+    val tag: ConversationTag? = null
 )
 
+enum class ConversationTag(val label: String) { Work("Work"), Important("Important"), Muted("Muted") }
+
+data class AppPolicy(val enabled: Boolean = true, val style: ReadStyle = ReadStyle.Brief)
+data class TagPolicy(val mode: RuleMode, val style: ReadStyle? = null)
+
+fun defaultTagPolicy(tag: ConversationTag): TagPolicy = when (tag) {
+    ConversationTag.Work -> TagPolicy(RuleMode.Work)
+    ConversationTag.Important -> TagPolicy(RuleMode.Both)
+    ConversationTag.Muted -> TagPolicy(RuleMode.Off)
+}
 object ReaderRules {
+    /** An unidentified event is only eligible for a generic brief alert if no
+     * conversation restriction in this source could be bypassed. Never tag it. */
+    fun unidentifiedBriefAllowed(app: AppPolicy, rules: List<ConversationRule>, source: MessageSource) =
+        app.enabled && app.style == ReadStyle.Brief && rules.none { it.key.source == source }
+
+    /** If Android supplies both identity forms, honor an existing exact rule on either.
+     * Conflicting independently configured identities fail closed. */
+    fun stableKey(keys: List<ConversationKey>, rules: List<ConversationRule>): ConversationKey? {
+        val known = keys.filter { key -> rules.any { it.key == key } }.distinct()
+        return if (known.size > 1) null else known.singleOrNull() ?: keys.firstOrNull()
+    }
+
     /** Exactly one selected conversation; duplicate/conflicting configuration fails closed. */
     fun allowed(rules: List<ConversationRule>, key: ConversationKey, mode: Mode): ConversationRule? =
         rules.filter { it.key == key }.singleOrNull()?.takeIf {
@@ -31,6 +54,33 @@ object ReaderRules {
             }
         }
 
+    /**
+     * Source Off is a hard stop. An exact legacy/custom rule or tag always
+     * overrides the source default; a denied match never falls through.
+     * Work and Muted tags cannot accidentally be broadened by tag policies.
+     */
+    fun resolve(
+        app: AppPolicy, rules: List<ConversationRule>, tags: Map<ConversationTag, TagPolicy>,
+        key: ConversationKey, mode: Mode
+    ): ConversationRule? {
+        if (!app.enabled) return null
+        val matches = rules.filter { it.key == key }
+        if (matches.size > 1) return null
+        val existing = matches.singleOrNull()
+        val effective = if (existing == null) {
+            ConversationRule(key, "", RuleMode.Both, app.style)
+        } else if (existing.tag != null) {
+            val tag = existing.tag
+            val policy = tags[tag] ?: defaultTagPolicy(tag)
+            val tagMode = when (tag) {
+                ConversationTag.Muted -> RuleMode.Off
+                ConversationTag.Work -> RuleMode.Work
+                ConversationTag.Important -> policy.mode
+            }
+            existing.copy(mode = tagMode, style = policy.style ?: app.style)
+        } else existing
+        return allowed(listOf(effective), key, mode)
+    }
     private val secret = Regex(
         """(?i)(\b(?:otp|verification|passcode|password|security code|one.time|authentication|2fa|pin|login code|sign.in code)\b|\d(?:[\s-]*\d){3,}|https?://|www\.)"""
     )
@@ -38,6 +88,9 @@ object ReaderRules {
         """(?i)^(?:\[?redacted\]?|content hidden|notification hidden|notification content hidden|sensitive notification content hidden|sensitive content hidden|new message|\d+ new messages?|message received|unlock to view)$"""
     )
     private fun safe(value: String) = value.trim().replace(Regex("""\s+"""), " ")
+    fun safeAlias(value: String?): String? = value?.let { safe(it) }?.takeIf {
+        it.isNotBlank() && !placeholder.matches(it) && !secret.containsMatchIn(it)
+    }?.take(80)
     /** No numeric codes, links, placeholders or missing content; never reconstruct hidden text. */
     fun phrase(rule: ConversationRule, sender: String?, body: String?): String? {
         val text = safe(body ?: return null)

@@ -13,7 +13,7 @@ class ProbeListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         ProbeState.listenerConnected = false
         ReaderState.stop?.invoke("Notification access disconnected")
-        ReaderState.endDiscovery()
+        ReaderState.clearRecent()
     }
     override fun onDestroy() {
         onListenerDisconnected()
@@ -30,9 +30,11 @@ class ProbeListener : NotificationListenerService() {
             return
         }
         if (Build.VERSION.SDK_INT < 36) return
-        ReaderState.expireDiscovery()
-        if (!ReaderState.realEnabled && ReaderState.discovery == null) return
+
+        if (!ReaderState.realEnabled || !RuleStore.valid) return
         val source = MessageSource.fromPackage(sbn.packageName) ?: return
+        val app = RuleStore.apps[source] ?: return
+        if (!app.enabled) return
         if (sbn.user != Process.myUserHandle()) return
         val n = sbn.notification
         if (n.category != Notification.CATEGORY_MESSAGE || n.visibility == Notification.VISIBILITY_SECRET ||
@@ -45,23 +47,20 @@ class ProbeListener : NotificationListenerService() {
         // Shortcut or conversation-specific channel only. Never use a generic channel or ambiguous title as identity.
         val shortcut = n.shortcutId?.takeIf { it.isNotBlank() }
         val channel = if (Build.VERSION.SDK_INT >= 30) rank.channel?.conversationId?.takeIf { it.isNotBlank() } else null
-        val id = shortcut?.let { "shortcut:$it" } ?: channel?.let { "conversation:$it" }
-        if (id == null || id.length > 512) {
-            if (ReaderState.discovery == source) ReaderState.status = "No stable conversation ID exposed"
-            return
-        }
-        val key = ConversationKey(source, id)
-        if (ReaderState.discovery == source && !ReaderState.armed) {
-            // Only title, only during explicit timed discovery. Never open message extras history.
-            val alias = (n.extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
-                ?: n.extras?.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim()?.take(80)
-            if (!alias.isNullOrBlank()) ReaderState.observe(Candidate(key, alias))
-            return
-        }
-        if (!ReaderState.realEnabled) return
-        val rule = ReaderRules.allowed(RuleStore.rules, key, ReaderState.mode) ?: return
+        val keys = listOfNotNull(shortcut?.let { "shortcut:$it" }, channel?.let { "conversation:$it" })
+            .filter { it.length <= 512 }.map { ConversationKey(source, it) }
+        val stable = ReaderRules.stableKey(keys, RuleStore.rules)
+        if (stable == null && keys.isNotEmpty())
+            return ReaderState.suppressed("Conflicting conversation identities")
+        // A generic app-only brief alert is safe only if this source has no overrides.
+        // The notification key is ephemeral dedupe identity, never a conversation tag.
+        val key = stable ?: if (ReaderRules.unidentifiedBriefAllowed(app, RuleStore.rules, source) &&
+            sbn.key.length <= 500) ConversationKey(source, "event:" + sbn.key)
+            else return ReaderState.suppressed("No stable conversation ID exposed")
+        val rule = ReaderRules.resolve(app, RuleStore.rules, RuleStore.tags, key, ReaderState.mode)
+            ?: return ReaderState.suppressed("Conversation rule ignored")
         if (sbn.postTime <= ReaderState.enabledAt) return
-        // Only read the newest explicit MessagingStyle child, after its exact rule allows it.
+        // Only the newest explicit MessagingStyle child, after the effective policy allows it.
         val style = runCatching { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) }.getOrNull()
             ?: return ReaderState.suppressed("No readable message payload")
         val message = style.messages.lastOrNull() ?: return ReaderState.suppressed("No readable message payload")
@@ -73,6 +72,13 @@ class ProbeListener : NotificationListenerService() {
             return ReaderState.suppressed("Own message ignored")
         val phrase = ReaderRules.phrase(rule, person.name?.toString(), message.text?.toString())
             ?: return ReaderState.suppressed("Sensitive or unavailable text ignored")
+        // Only a fresh eligible message may contribute a title; never retain the body.
+        val now = System.currentTimeMillis()
+        if (message.timestamp > now || now - message.timestamp > 30_000L) return
+        if (stable == null) ReaderState.unidentified++
+        else ReaderRules.safeAlias(style.conversationTitle?.toString() ?: person.name?.toString())?.let {
+            ReaderState.observe(Candidate(key, it))
+        }
         ReaderState.receiveMessage?.invoke(key, message.timestamp, phrase, sbn.key)
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
