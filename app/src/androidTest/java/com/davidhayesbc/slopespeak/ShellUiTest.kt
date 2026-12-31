@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,6 +34,35 @@ class ShellUiTest {
         rule.onNodeWithText("Test headset now").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Rules", substring = false).performClick()
         rule.onNodeWithText("WhatsApp").performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Brief alert  ▾").assertCountEquals(4)
+        rule.onAllNodesWithText("Brief alert  ▾")[0].performScrollTo().performClick()
+        rule.onNodeWithText("Ignore", substring = false).performClick()
+        rule.onNodeWithText("Ignore  ▾").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Ignore  ▾").performClick()
+        rule.onNodeWithText("Brief alert", substring = false).performClick()
+        rule.onNodeWithText("Chats", substring = false).performClick()
+        rule.onNodeWithText("No conversations yet.", substring = true).performScrollTo().assertIsDisplayed()
+        rule.runOnIdle {
+            ReaderState.realEnabled = true
+            ReaderState.observe(Candidate(ConversationKey(MessageSource.WhatsApp, "shortcut:synthetic-ui"), "Example group"))
+            ReaderState.realEnabled = false
+        }
+        rule.onNodeWithText("Example group").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("App default  ▾").performScrollTo().performClick()
+        rule.onNodeWithText("Work", substring = false).performClick()
+        rule.onNodeWithText("Work  ▾").performScrollTo().assertIsDisplayed()
+        rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("Work  ▾").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Work  ▾").performClick()
+        rule.onNodeWithText("Muted", substring = false).performClick()
+        rule.onNodeWithText("Muted  ▾").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Muted  ▾").performClick()
+        rule.onNodeWithText("App default", substring = false).performClick()
+        rule.onNodeWithText("Clear recent list").performScrollTo().performClick()
+        rule.onNodeWithText("No conversations yet.", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Tags", substring = false).performClick()
+        rule.onNodeWithText("Only in Work mode").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Never announces").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Diagnostics", substring = false).performClick()
         rule.onNodeWithText("Notification access").assertIsDisplayed()
         rule.onNodeWithText("Not granted").assertIsDisplayed()

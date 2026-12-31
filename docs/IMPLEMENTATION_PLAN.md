@@ -1,6 +1,6 @@
 # SlopeSpeak: implementation plan
 
-Status: M1 selected-conversation reader preview implementation; see [M1 test checklist](M1_READER_TEST.md). M0 headset and ducking confirmed on the Pixel; locked-event integration and per-app adapters require physical validation. Android-first; Pixel 10/11 and Bluetooth ski-helmet speakers are the initial hardware validation targets. The goal is a general-purpose notification reader, not an official resort application.
+Status: M1 app-default and conversation-tag reader preview implementation; see [M1 test checklist](M1_READER_TEST.md). M0 headset and ducking confirmed on the Pixel; locked-event integration and per-app adapters require physical validation. Android-first; Pixel 10/11 and Bluetooth ski-helmet speakers are the initial hardware validation targets. The goal is a general-purpose notification reader, not an official resort application.
 
 ## 1. Product outcomes and scope
 
@@ -22,14 +22,14 @@ Non-goals: reading a messenger's message database, registering a WhatsApp Busine
 1. Short explanation with an example utterance and privacy disclosure: Android's notification access is broad, although the app only processes locally allowlisted sources.
 2. Button opens Android's notification access settings. The user enables this app explicitly. Show actual granted/connected status; no UI automation.
 3. Choose a paired audio device using Nearby devices permission when needed. Distinguish connected from actively routed. A test button speaks a harmless, synthetic phrase only when routing checks pass. Permit changing device selection.
-4. Enable the desired apps. Select an existing, observed conversation as an allowlist entry, or manually enter an exact alias. Test with synthetic sample messages. Do not imply that an entire WhatsApp channel directory can be enumerated.
+4. Review app-wide defaults: Brief alert starts enabled for supported message apps after explicit arming and locked-test confirmation. Choose Ignore, Sender only or Short message as needed. New eligible conversations appear automatically in a bounded, RAM-only recent list. Set Work, Important, Muted or Custom on exceptions; no mandatory discovery. Do not imply that an entire WhatsApp channel directory can be enumerated.
 5. Choose voice and rate (offline voice only by default), then add Quick Settings tile. Default disabled until the user explicitly arms it.
 
 ### Dashboard
 
 - Top: large on/off control; clear active mode (Leisure or Work); selected audio device, connected/routed state and reason if not speaking.
 - Primary actions: test sound, pause/resume, change mode. Add a system Quick Settings toggle for arming and a second optional mode tile; active state visible. Use accessible labels, large touch targets and high contrast.
-- Rules screen: one list of groups by source with simple presets: Off, Sender only, Read message, Brief announcement. Each rule has All modes / Work / Leisure toggles and optional restrictions. A separate mountain section exposes source/category/lift filters.
+- Rules screen: Apps (Ignore, Brief alert, Sender only, Short message); Chats (recent eligible conversations and saved overrides); Tags (shared Work-only, Important and Muted policies). Work and Important can inherit app speech or use a shared explicit style; Important has a shared mode. Muted always denies. Legacy custom overrides retain their mode and style. A separate mountain section exposes source/category/lift filters.
 - Diagnostics: permission and listener status, audio route, TTS engine/offline voice, last non-sensitive decision/reason, queue depth, duplicate and dropped counts, feed freshness. No notification body or contact metadata in logs or reports. A controlled in-app preview can use synthetic messages.
 - Future settings: local-only export/import of rules, opt-in with preview (personal conversation aliases are private), scheduled mode activation, quiet hours and optional media behavior. The initial UI is deliberately small; no mandatory account screen.
 
@@ -50,7 +50,7 @@ Rule objects: stable ID, enabled, target source, exact conversation/alias or app
 
 Precedence, deterministic and unit tested:
 1. Hard stop: disarmed, no confirmed authorized audio route, sensitive/redacted content, system interruption, expired event, explicit exclusion. Respect silent/DND policy by default; never change DND or ringer settings.
-2. Explicit deny rules override any allow. A conversation designated Work-only must not accidentally be allowed by a generic app-wide rule in Leisure. Unknown/unobserved conversations default deny.
+2. Explicit deny rules override any allow. A conversation designated Work-only must not accidentally be allowed by a generic app-wide rule in Leisure. Unknown packages and ambiguous stable conversation identities default deny. A missing stable ID permits only a generic app brief alert, and only if that source is set to Brief with no conversation overrides; never tag or speak sender/body from that fallback. A new stable conversation in a supported enabled app inherits its source default unless an exact override exists. App Ignore is a hard stop.
 3. For eligible events, select the most specific applicable rule (conversation+sender > conversation > source/category), resolve ties deterministically by explicit priority and stable rule order.
 4. Render only allowed fields; sender-only remains useful when message text is absent but sender is known. Bound message lengths, omit URL/code/attachment noise, and speak the source or group only where it helps. No passwords, OTPs, protected notifications, or sensitive work-profile notifications.
 
@@ -64,7 +64,7 @@ Example matrix (synthetic names; stored configuration is local):
 | SMS/RCS / selected sender | on | on | sender + short body |
 | Mountain operations / operational alerts | on | on | brief text |
 | Mountain lift / selected lifts | on | configurable | lift + new status |
-| Unmatched groups, marketing, other apps | off | off | none |
+| Unmatched stable eligible conversations in enabled message apps | on | on | app default brief; other apps and unsupported notifications ignored |
 
 A Work/Leisure toggle is explicit, local, and independent of the arming switch. Changing mode immediately cancels or re-evaluates pending speech; don't replay old Work notifications in Leisure. Disarm clears pending messages. Do not silently re-arm when the app process dies, after reboot, or an unknown headset connects. In later milestones a ContextProvider interface can support a locally configured shift schedule, calendar consent, or optional geofences, with explicit override and no assumption that location means the user is working.
 
@@ -122,7 +122,7 @@ Implement one milestone at a time. Each milestone has an APK and explicit review
 | Milestone | Scope and acceptance | Agent time |
 | --- | --- | --- |
 | M0 – feasibility spike | Android skeleton, synthetic event, permission/route diagnostics, offline TTS; test Chips 3.0 active, locked, disconnected, phone speaker, car/second headphone and screen off. Fail closed on uncertain route. Publish signed test APK only after synthetic checks. | 1–2h |
-| M1 – useful reader | WhatsApp, Messenger, SMS/RCS and generic source adapters; exact conversation onboarding, deny and Work/Leisure rules, arming tile, serialized queue/dedupe, diagnostics. Unit tests and controlled phone fixture from each app; Work group denied in Leisure and allowed in Work. | 3–5h |
+| M1 – useful reader | WhatsApp, Messenger, SMS/RCS and generic source adapters; app-wide defaults, automatic recent conversations, shared tags, exact deny and Work/Leisure overrides, arming tile, serialized queue/dedupe, diagnostics. Unit tests and controlled phone fixture from each app; Work group denied in Leisure and allowed in Work. | 3–5h |
 | M2 – mountain alert sources | Verify available Android notification sources (My Epic, standard Peak Live, official SMS) with tester's consent; validate official XML integration permission and evaluate direct adapter versus user-controlled push; configurable WBOPS/lifts/zones; opening/closing/delay distinction, stale/dedup rules; test with synthetic scenarios then real incoming notifications. No scraping. | 2–4h |
 | M3 – polish/reliability | Accessible UI, speaker/route/focus edge cases, reboots/permission revocation/battery handling, pause and skip, safe music ducking, diagnostics counters, regression tests and signed upgrade rehearsal. | 3–5h |
 | M4 – optional extensions | Schedule provider, extra resort feed adapters, declarative rule export, verified headset controls/voice reply if desired. Implement only after separate prioritization and feasibility tests. | estimate per feature |
@@ -140,7 +140,7 @@ CI: use pinned Gradle wrapper, JDK/SDK versions and dependency checks; PR lint, 
 
 ## 7. Open decisions and defaults
 
-Confirmed: manual Work mode first, Android/Kotlin, multiple messaging apps, conversation-specific rules, mountain ops/lift updates, public planning repository, music ducks during announcements and restores afterwards. Default: local-first, no backend/network in core, deny unknowns, configurable named device, optional existing alerts; full messages only with an explicit rule. To validate during M0/M1: reliable route on actual hardware, exact source notification fields, preferred speech length, whether user wants a timed Work-mode expiration; use explicit manual off until policy selected. Confirm an open-source license before publishing app code. Names and exact private chat selectors are configured on device only, not checked in.
+Confirmed: manual Work mode first, Android/Kotlin, multiple messaging apps, conversation-specific rules, mountain ops/lift updates, public planning repository, music ducks during announcements and restores afterwards. Default: local-first, no backend/network in core; supported apps use brief alerts after explicit session confirmation. Unknown packages deny; missing stable IDs only allow a generic Brief alert when that source has no conversation overrides. Full messages require explicit source/tag/custom speech policy. Recent titles/IDs are RAM-only; user-defined overrides are local. To validate during M0/M1: reliable route on actual hardware, exact source notification fields, preferred speech length, whether user wants a timed Work-mode expiration; use explicit manual off until policy selected. Confirm an open-source license before publishing app code. Names and exact private chat selectors are configured on device only, not checked in.
 
 ## 8. Technical references
 
