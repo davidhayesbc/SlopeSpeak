@@ -7,6 +7,9 @@ import java.security.MessageDigest
 /** Remember the explicitly selected headset for convenience, not as route authorization. */
 object HeadsetSetup {
     private fun prefs(context: Context) = context.getSharedPreferences("headset_setup", Context.MODE_PRIVATE)
+    /** Sole connected output first; with several, prefer only a remembered exact identity. */
+    fun choose(connected: List<Int>, preferred: List<Int>): Int? =
+        connected.singleOrNull() ?: preferred.filter { it in connected }.distinct().singleOrNull()
     fun fingerprint(device: AudioDeviceInfo): String? =
         runCatching { fingerprint(device.type, device.address) }.getOrNull()
     fun fingerprint(type: Int, address: String?): String? {

@@ -12,7 +12,7 @@ synthesized audio is persisted. The notification-only reader has no Internet per
    Brief alert (app name only), without adding conversations. Ignore disables
    every rule for that app; choose Sender only or Short message explicitly.
    Existing Preview 17 individual overrides keep their original mode and style.
-3. Home: select your Bluetooth headset and Work or Leisure, then Start ride.
+3. Home: a sole connected headset is selected automatically. If several are connected, select the intended one (or a remembered exact preference). Choose Work or Leisure, then Start ride. It never starts by connection alone.
    Hear "SlopeSpeak ready" in the selected headset; then Announcements on.
    No manual test session. The startup phrase and each announcement verify
    the actual output while muted before supplying audible samples. If Android
@@ -35,7 +35,7 @@ synthesized audio is persisted. The notification-only reader has no Internet per
    updated policy. Confirm a muted message does not speak, Work is silent in
    Leisure and read in Work, and untagged messages follow the default. Test
    changing an app to Ignore; all of its conversations must be silent.
-6. Confirm stale, duplicate, own, media-only, hidden and suspected credential
+6. Send two harmless normal messages, then a long string of nonsense characters, then another normal message. If synthesis fails or exceeds the ten-second audio limit, only that announcement is skipped, with a fixed diagnostic reason. Announcements stay on for the next fresh message if route/context remain valid. Confirm stale, duplicate, own, media-only, hidden and suspected credential
    notifications do not play. Revoke access or disconnect the headset and
    confirm the session stops. Mode changes clear pending and active speech immediately and apply the new
    policy to fresh messages. The Quick Settings tile stops a session or opens

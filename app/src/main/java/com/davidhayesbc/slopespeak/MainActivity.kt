@@ -77,7 +77,7 @@ fun SlopeSpeakShell() {
             if (ReaderState.armed) selected = ReaderState.deviceId
             else if (outputs.none { it.id == selected }) selected = null
             if (selected == null && !ReaderState.armed) {
-                selected = outputs.singleOrNull { HeadsetSetup.preferred(context, it) }?.id
+                selected = HeadsetSetup.choose(outputs.map { it.id }, outputs.filter { HeadsetSetup.preferred(context, it) }.map { it.id })
             }
             notificationAccess = notifications.isNotificationListenerAccessGranted(
                 ComponentName(context, ProbeListener::class.java))
