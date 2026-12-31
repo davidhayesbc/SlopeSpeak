@@ -29,6 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +56,9 @@ fun SlopeSpeakShell() {
     var page by rememberSaveable { mutableStateOf("Home") }
     var outputs by remember { mutableStateOf(bluetoothOutputs(audio)) }
     var selected by remember { mutableStateOf<Int?>(null) }
+    val speechPrefs = remember { context.getSharedPreferences("speech_settings", android.content.Context.MODE_PRIVATE) }
+    var speechGain by remember { mutableIntStateOf(SpeechGain.percent(
+        speechPrefs.getInt("speech_gain_percent", SpeechGain.DEFAULT_PERCENT))) }
     var notificationAccess by remember { mutableStateOf(false) }
     var canPost by remember { mutableStateOf(false) }
     var quiet by remember { mutableStateOf(false) }
@@ -81,7 +87,7 @@ fun SlopeSpeakShell() {
     fun start(delayed: Boolean) {
         val device = selected ?: return
         if (!canPost || quiet || ProbeState.busy) return
-        runCatching { ProbeAudioService.start(context, device, delayed) }
+        runCatching { ProbeAudioService.start(context, device, delayed, speechGain) }
             .onFailure { ProbeState.result = "Could not start speech test" }
     }
     Scaffold(
@@ -147,6 +153,19 @@ fun SlopeSpeakShell() {
                         }, modifier = Modifier.fillMaxWidth()) { Text("Allow test notifications") }
                         Text("Permission keeps the short test and its Stop action visible.")
                     }
+                    Text("Speech volume: ${speechGain}%", style = MaterialTheme.typography.titleMedium)
+                    Slider(value = speechGain.toFloat(),
+                        onValueChange = { value ->
+                            val next = SpeechGain.percent(value.roundToInt())
+                            if (next != speechGain) {
+                                speechGain = next
+                                speechPrefs.edit().putInt("speech_gain_percent", next).apply()
+                            }
+                        },
+                        valueRange = SpeechGain.MIN_PERCENT.toFloat()..SpeechGain.MAX_PERCENT.toFloat(),
+                        steps = 8, enabled = !ProbeState.busy,
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Speech volume" })
+                    Text("Changes SlopeSpeak only; music and system volume stay unchanged.")
                     val ready = selected != null && canPost && !quiet && !ProbeState.busy
                     Button(onClick = { start(false) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
                         Text("Test headset now")

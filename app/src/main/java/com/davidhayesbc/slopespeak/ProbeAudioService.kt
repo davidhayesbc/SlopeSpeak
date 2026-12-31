@@ -47,6 +47,7 @@ class ProbeAudioService : Service() {
     private var player: AudioTrack? = null
     private var focus: AudioFocusRequest? = null
     private var selected = -1
+    private var speechGain = SpeechGain.DEFAULT_PERCENT
     private var active = false
     private var audible = false
     private var started = 0L
@@ -82,6 +83,8 @@ class ProbeAudioService : Service() {
         }
         if (active) return START_NOT_STICKY
         selected = intent?.getIntExtra("device", -1) ?: -1
+        speechGain = SpeechGain.percent(intent?.getIntExtra("speechGain", SpeechGain.DEFAULT_PERCENT)
+            ?: SpeechGain.DEFAULT_PERCENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, ProbeAudioService::class.java)
             .setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         startForeground(7101, Notification.Builder(this, CHANNEL)
@@ -197,7 +200,7 @@ class ProbeAudioService : Service() {
             if (audible && !valid) return finish("Stopped: audio route changed")
             if (!audible && valid && frame > 0 && frame < speechStartFrame) {
                 // Only a harmless synthetic phrase, never a real message.
-                track.setVolume(0.65f)
+                track.setVolume(SpeechGain.linear(speechGain))
                 audible = true
                 ProbeState.route = if (Build.VERSION.SDK_INT >= 36) "Selected output verified"
                     else "Selected output reported (single-route API)"
@@ -248,9 +251,9 @@ class ProbeAudioService : Service() {
     companion object {
         const val CHANNEL = "speech-probe"
         const val STOP = "com.davidhayesbc.slopespeak.STOP_PROBE"
-        fun start(context: Context, device: Int, delayed: Boolean) {
+        fun start(context: Context, device: Int, delayed: Boolean, gain: Int) {
             context.startForegroundService(Intent(context, ProbeAudioService::class.java)
-                .putExtra("device", device).putExtra("delayed", delayed))
+                .putExtra("device", device).putExtra("delayed", delayed).putExtra("speechGain", SpeechGain.percent(gain)))
         }
     }
 }

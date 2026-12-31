@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProbeTest {
+    @Test fun speechGainDefaultsToFullAndClampsToValidRange() {
+        assertEquals(100, SpeechGain.DEFAULT_PERCENT)
+        assertEquals(1f, SpeechGain.linear(100), 0.0001f)
+        assertEquals(0.5f, SpeechGain.linear(50), 0.0001f)
+        assertEquals(0.1f, SpeechGain.linear(-1), 0.0001f)
+        assertEquals(1f, SpeechGain.linear(200), 0.0001f)
+    }
     @Test fun routeGuardRequiresExactlySelectedConnectedOutput() {
         assertTrue(RouteGate.permits(7, setOf(7), listOf(7)))
         assertFalse(RouteGate.permits(null, setOf(7), listOf(7)))

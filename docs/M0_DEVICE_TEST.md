@@ -10,7 +10,7 @@ No network permission, microphone, SMS, contacts or location permissions.
 2. Connect the helmet headset and choose it on Home. Allow SlopeSpeak's own
    notifications so the short foreground test and Stop action are visible.
    Use normal ringer mode and turn DND off for the controlled test.
-3. Tap Test headset now while stationary. The fixed phrase should be audible
+3. Set Speech volume (defaults to 100%; changes SlopeSpeak audio only, not system or music volume). Tap Test headset now while stationary. The fixed phrase should be audible
    only in the selected headset. Check Diagnostics for actual route and offline
    voice status. If the result says no offline English voice, install one via
    Android's text-to-speech settings; no cloud voice fallback.
