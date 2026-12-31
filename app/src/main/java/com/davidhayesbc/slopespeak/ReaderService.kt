@@ -317,6 +317,9 @@ class ReaderService : Service() {
     }
     private val tick = object : Runnable {
         override fun run() {
+            try { runTick() } catch (_: Exception) { end("Playback stopped unexpectedly") }
+        }
+        private fun runTick() {
             if (!active) return
             val player = track ?: return end("No active audio")
             val pcm = samples ?: return end("No speech samples")
@@ -412,6 +415,7 @@ class ReaderService : Service() {
         super.onTaskRemoved(rootIntent)
     }
     override fun onDestroy() {
+        if (active) ReaderState.status = "Reader stopped by Android"
         clearSession()
         audio.unregisterAudioDeviceCallback(devices)
         super.onDestroy()

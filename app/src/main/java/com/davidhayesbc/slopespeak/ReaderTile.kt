@@ -14,21 +14,21 @@ class ReaderTile : TileService() {
     }
     private fun refresh() {
         qsTile?.let {
-            it.state = if (ReaderState.armed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            it.state = if (Build.VERSION.SDK_INT < 36) Tile.STATE_UNAVAILABLE else if (ReaderState.armed) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             it.label = if (ReaderState.armed) "Stop SlopeSpeak" else "Open SlopeSpeak"
             it.updateTile()
         }
     }
-    @Suppress("DEPRECATION")
     override fun onClick() {
         super.onClick()
+        if (Build.VERSION.SDK_INT < 36) return
         if (ReaderState.armed) ReaderState.stop?.invoke("Reader stopped from Quick Settings")
         else {
             val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (Build.VERSION.SDK_INT >= 34) {
+            run {
                 startActivityAndCollapse(PendingIntent.getActivity(this, 8, open,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            } else startActivityAndCollapse(open)
+            }
         }
         refresh()
     }

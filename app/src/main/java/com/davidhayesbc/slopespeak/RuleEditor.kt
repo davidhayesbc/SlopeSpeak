@@ -1,5 +1,6 @@
 package com.davidhayesbc.slopespeak
 
+import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,7 +20,7 @@ fun RuleEditor(notificationAccess: Boolean) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(source.label, style = MaterialTheme.typography.titleMedium)
                 OutlinedButton(onClick = { ReaderState.discover(source) },
-                    enabled = notificationAccess && ProbeState.listenerConnected && !ReaderState.armed,
+                    enabled = Build.VERSION.SDK_INT >= 36 && notificationAccess && ProbeState.listenerConnected && !ReaderState.armed,
                     modifier = Modifier.fillMaxWidth()) {
                     Text(if (ReaderState.discovery == source) "Discovering…" else "Discover conversation")
                 }

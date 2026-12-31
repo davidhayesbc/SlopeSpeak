@@ -29,6 +29,7 @@ class ProbeListener : NotificationListenerService() {
             }
             return
         }
+        if (Build.VERSION.SDK_INT < 36) return
         ReaderState.expireDiscovery()
         if (!ReaderState.realEnabled && ReaderState.discovery == null) return
         val source = MessageSource.fromPackage(sbn.packageName) ?: return
@@ -52,8 +53,8 @@ class ProbeListener : NotificationListenerService() {
         val key = ConversationKey(source, id)
         if (ReaderState.discovery == source && !ReaderState.armed) {
             // Only title, only during explicit timed discovery. Never open message extras history.
-            val alias = (n.extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
-                ?: n.extras.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim()?.take(80)
+            val alias = (n.extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)
+                ?: n.extras?.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim()?.take(80)
             if (!alias.isNullOrBlank()) ReaderState.observe(Candidate(key, alias))
             return
         }
