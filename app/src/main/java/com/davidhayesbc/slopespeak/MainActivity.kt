@@ -63,12 +63,17 @@ fun SlopeSpeakShell() {
     var canPost by remember { mutableStateOf(false) }
     var quiet by remember { mutableStateOf(false) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { canPost = it }
-    val state = ShellState(Mode.valueOf(mode))
+    val state = ShellState(if (ReaderState.armed) ReaderState.mode else Mode.valueOf(mode))
     val scroll = rememberScrollState()
-    LaunchedEffect(page) { scroll.scrollTo(0) }
+    LaunchedEffect(page) {
+        scroll.scrollTo(0)
+        if (page != "Rules") ReaderState.endDiscovery()
+    }
     LaunchedEffect(Unit) {
+        RuleStore.load(context)
         while (true) {
             outputs = bluetoothOutputs(audio)
+            ReaderState.expireDiscovery()
             if (outputs.none { it.id == selected }) selected = null
             notificationAccess = notifications.isNotificationListenerAccessGranted(
                 ComponentName(context, ProbeListener::class.java))
@@ -86,7 +91,7 @@ fun SlopeSpeakShell() {
     }
     fun start(delayed: Boolean) {
         val device = selected ?: return
-        if (!canPost || quiet || ProbeState.busy) return
+        if (!canPost || quiet || ProbeState.busy || ReaderState.armed) return
         runCatching { ProbeAudioService.start(context, device, delayed, speechGain) }
             .onFailure { ProbeState.result = "Could not start speech test" }
     }
@@ -94,7 +99,7 @@ fun SlopeSpeakShell() {
         topBar = { TopAppBar(title = {
             Column {
                 Text("SlopeSpeak", fontWeight = FontWeight.Bold)
-                Text("M0 · DEVICE CHECK", style = MaterialTheme.typography.labelSmall)
+                Text("M1 · READER PREVIEW", style = MaterialTheme.typography.labelSmall)
             }
         }) },
         bottomBar = {
@@ -116,11 +121,42 @@ fun SlopeSpeakShell() {
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Announcements off", style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold)
-                            Text("Device test only. Real messages are never read in this preview.")
-                            Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                                Text("Arm reader")
+                            Text(when {
+                                ReaderState.realEnabled -> "Announcements on"
+                                ReaderState.armed -> "Test-only session"
+                                else -> "Announcements off"
+                            }, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text(ReaderState.status)
+                            if (!ReaderState.armed) {
+                                Text("Choose a headset below. Enable notification access in Diagnostics. The reader starts with a locked-screen test, not real messages.")
+                                Button(onClick = {
+                                    val device = selected
+                                    if (device != null) runCatching {
+                                        ReaderService.start(context, device, state.mode, speechGain)
+                                    }.onFailure { ReaderState.status = "Cannot start reader session" }
+                                }, enabled = Build.VERSION.SDK_INT >= 36 && selected != null && canPost &&
+                                    notificationAccess && ProbeState.listenerConnected && !quiet && !ProbeState.busy,
+                                    modifier = Modifier.fillMaxWidth()) { Text("Arm reader") }
+                                if (Build.VERSION.SDK_INT < 36) Text("Reader requires Android 16 or newer; headset tests remain available.")
+                                if (!notificationAccess) OutlinedButton(onClick = { page = "Diagnostics" },
+                                    modifier = Modifier.fillMaxWidth()) { Text("Set up notification access") }
+                            } else {
+                                Button(onClick = { ReaderState.stop?.invoke("Reader stopped") },
+                                    modifier = Modifier.fillMaxWidth()) { Text("Stop reader") }
+                                if (!ReaderState.realEnabled) {
+                                    OutlinedButton(onClick = { ReaderState.scheduleProbe?.invoke() },
+                                        enabled = !ReaderState.busy, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Test notification in 10 seconds")
+                                    }
+                                    if (ReaderState.gatePassed) {
+                                        Text("Only continue if the locked test played in your selected headset. Android routing can change suddenly. For private text, test disconnect during harmless speech first.")
+                                        Button(onClick = { ReaderState.confirmGate?.invoke() },
+                                            enabled = !ReaderState.busy, modifier = Modifier.fillMaxWidth()) {
+                                            Text("I heard it — enable selected messages")
+                                        }
+                                    }
+                                }
+                                Text("Session expires after two hours. Stop anytime from Quick Settings or the notification.")
                             }
                         }
                     }
@@ -128,17 +164,17 @@ fun SlopeSpeakShell() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Mode.entries.forEach { next ->
                             FilterChip(selected = state.mode == next,
-                                onClick = { if (ProbeState.busy) cancel(); mode = state.selectMode(next).mode.name },
+                                onClick = { if (ProbeState.busy) cancel(); if (ReaderState.armed && next != ReaderState.mode) ReaderState.stop?.invoke("Mode changed; re-arm reader"); mode = state.selectMode(next).mode.name },
                                 label = { Text(next.name) }, modifier = Modifier.weight(1f))
                         }
                     }
-                    Text("Mode preview: ${state.mode.name}")
+                    Text("Mode: ${state.mode.name}")
                     Text("Headset check", style = MaterialTheme.typography.titleLarge)
                     Text("Connect your helmet headphones, then select the output. The test uses a harmless phrase, not a message.")
                     if (outputs.isEmpty()) StatusCard("Audio output", "No Bluetooth media output connected")
                     outputs.forEach { device ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RadioButton(selected = selected == device.id, onClick = {
+                            RadioButton(selected = selected == device.id, enabled = !ReaderState.armed, onClick = {
                                 if (ProbeState.busy) cancel()
                                 selected = device.id
                             })
@@ -163,10 +199,10 @@ fun SlopeSpeakShell() {
                             }
                         },
                         valueRange = SpeechGain.MIN_PERCENT.toFloat()..SpeechGain.MAX_PERCENT.toFloat(),
-                        steps = 8, enabled = !ProbeState.busy,
+                        steps = 8, enabled = !ProbeState.busy && !ReaderState.armed,
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Speech volume" })
                     Text("Changes SlopeSpeak only; music and system volume stay unchanged.")
-                    val ready = selected != null && canPost && !quiet && !ProbeState.busy
+                    val ready = selected != null && canPost && !quiet && !ProbeState.busy && !ReaderState.armed
                     Button(onClick = { start(false) }, enabled = ready, modifier = Modifier.fillMaxWidth()) {
                         Text("Test headset now")
                     }
@@ -178,15 +214,10 @@ fun SlopeSpeakShell() {
                     }
                     if (quiet) Text("Test paused: normal ringer, no call and Do Not Disturb off required.")
                     StatusCard("Last test", ProbeState.result)
-                    Text("Use the delayed test to lock the screen while stationary. Try with music playing, then disconnect the headset. No private message audio is enabled.")
+                    Text("Use the delayed test to lock the screen while stationary. Try with music playing, then disconnect the headset. Headset checks always use synthetic speech.")
                 }
                 "Rules" -> {
-                    Text("Rules", style = MaterialTheme.typography.headlineMedium)
-                    Text("Choose which conversations and mountain alerts are spoken in each mode in the next milestone.")
-                    listOf("WhatsApp", "Messenger", "SMS / RCS", "Mountain alerts").forEach {
-                        StatusCard(it, "Not configured")
-                    }
-                    Text("Rule processing is disabled during hardware validation.")
+                    RuleEditor(notificationAccess)
                 }
                 else -> {
                     Text("Diagnostics", style = MaterialTheme.typography.headlineMedium)
@@ -195,7 +226,7 @@ fun SlopeSpeakShell() {
                         !ProbeState.listenerConnected -> "Granted, waiting for listener"
                         else -> "Granted and connected"
                     })
-                    Text("Android grants broad notification access. This preview ignores every other app's notifications and does not read or store message content.")
+                    Text("Android grants broad notification access. Only explicitly selected conversations in an active session can be spoken. Discovery observes only titles and stable IDs from the chosen app. Message content and synthesized audio are not saved.")
                     OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()) { Text("Open notification access settings") }
                     Button(onClick = {
@@ -210,6 +241,9 @@ fun SlopeSpeakShell() {
                     StatusCard("Audio route", ProbeState.route)
                     StatusCard("Text-to-speech", ProbeState.voice)
                     StatusCard("Last test", ProbeState.result)
+                    StatusCard("Reader session", ReaderState.status)
+                    StatusCard("Queue", "${ReaderState.queueDepth} waiting")
+                    StatusCard("Announcements", "${ReaderState.announced} played · ${ReaderState.skipped} suppressed")
                     StatusCard("Network", "No Internet permission")
                     StatusCard("Build", "${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
                 }

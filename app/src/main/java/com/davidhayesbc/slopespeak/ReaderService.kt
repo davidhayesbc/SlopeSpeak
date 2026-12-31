@@ -1,0 +1,429 @@
+package com.davidhayesbc.slopespeak
+
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRouting
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.system.Os
+import android.system.OsConstants
+import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
+import android.service.quicksettings.TileService
+import java.util.Locale
+import java.util.UUID
+
+/** Explicit foreground session, no background service starts, no persisted audio or text. */
+class ReaderService : Service() {
+    private val h = Handler(Looper.getMainLooper())
+    private lateinit var audio: AudioManager
+    private lateinit var nm: NotificationManager
+    private var selected = -1
+    private var gain = SpeechGain.DEFAULT_PERCENT
+    private var active = false
+    private var generation = 0
+    private var probeTag: String? = null
+    private var lockedProbe = false
+    private var synthetic = false
+    private val fresh = FreshEvents()
+    private data class Item(val phrase: String, val at: Long, val probe: Boolean, val key: String? = null)
+    private var currentKey: String? = null
+    private val pending = ArrayDeque<Item>()
+    private var engine: TextToSpeech? = null
+    private var memory: ParcelFileDescriptor? = null
+    private var focus: AudioFocusRequest? = null
+    private var track: AudioTrack? = null
+    private var samples: ByteArray? = null
+    private var silence = ByteArray(0)
+    private var offset = 0
+    private var framesWritten = 0
+    private var frameBytes = 2
+    private var chunk = 0
+    private var started = 0L
+    private var routed = false
+    private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    private val routeChange = AudioRouting.OnRoutingChangedListener {
+        if (active && routed && !routeOK()) end("Stopped: output route changed")
+    }
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
+            if (active && !connected()) end("Stopped: selected headset disconnected")
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        audio = requireNotNull(getSystemService(AudioManager::class.java))
+        nm = requireNotNull(getSystemService(NotificationManager::class.java))
+        audio.registerAudioDeviceCallback(devices, h)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Reader session", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(PROBE_CHANNEL, "Reader test", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == STOP) {
+            end("Reader stopped")
+            return START_NOT_STICKY
+        }
+        if (active) return START_NOT_STICKY
+        val stop = PendingIntent.getService(this, 5, Intent(this, ReaderService::class.java).setAction(STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 6, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        startForeground(7110, Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_slopespeak)
+            .setContentTitle("SlopeSpeak reader").setContentText("Explicit session; stop whenever needed")
+            .setContentIntent(open).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(Notification.Action.Builder(null, "Stop reader", stop).build()).build())
+        selected = intent?.getIntExtra("device", -1) ?: -1
+        gain = SpeechGain.percent(intent?.getIntExtra("gain", SpeechGain.DEFAULT_PERCENT) ?: SpeechGain.DEFAULT_PERCENT)
+        ReaderState.mode = if (intent?.getStringExtra("mode") == Mode.Work.name) Mode.Work else Mode.Leisure
+        if (Build.VERSION.SDK_INT < 36 || !allowed() || ProbeState.busy || !connected()) {
+            end("Cannot arm: Android 16+, listener, selected headset and normal audio required")
+            return START_NOT_STICKY
+        }
+        RuleStore.load(this)
+        ReaderState.endDiscovery()
+        active = true
+        ReaderState.armed = true
+        runCatching { TileService.requestListeningState(this, ComponentName(this, ReaderTile::class.java)) }
+        ReaderState.gatePassed = false
+        ReaderState.realEnabled = false
+        ReaderState.enabledAt = Long.MAX_VALUE
+        ReaderState.announced = 0
+        ReaderState.skipped = 0
+        ReaderState.status = "Test-only session; run locked notification test"
+        ReaderState.scheduleProbe = { scheduleProbe() }
+        ReaderState.receiveProbe = { receiveProbe(it) }
+        ReaderState.confirmGate = {
+            if (active && ReaderState.gatePassed && allowed() && connected() && !ReaderState.busy) {
+                ReaderState.enabledAt = System.currentTimeMillis()
+                fresh.clear()
+                ReaderState.realEnabled = true
+                ReaderState.status = "Selected messages enabled"
+            }
+        }
+        ReaderState.receiveMessage = { key, time, phrase, notificationKey ->
+            if (active && ReaderState.realEnabled && allowed() && connected() &&
+                fresh.accept(key, time, ReaderState.enabledAt, System.currentTimeMillis())) {
+                if (pending.size < 4) {
+                    pending.addLast(Item(phrase, SystemClock.elapsedRealtime(), false, notificationKey))
+                    ReaderState.queueDepth = pending.size
+                    drain()
+                } else ReaderState.suppressed("Queue full; new message ignored")
+            } else if (active) ReaderState.suppressed("Duplicate, stale or unavailable event ignored")
+        }
+        ReaderState.cancelNotification = { key ->
+            pending.removeAll { it.key == key }
+            ReaderState.queueDepth = pending.size
+            if (currentKey == key) {
+                clearUtterance()
+                ReaderState.suppressed("Notification removed; speech cancelled")
+                drain()
+            }
+        }
+        ReaderState.stop = { end(it) }
+        h.post(watch)
+        h.postDelayed({ end("Session ended after two hours; re-arm explicitly") }, 2 * 60 * 60 * 1000L)
+        return START_NOT_STICKY
+    }
+    private fun allowed(): Boolean = ProbeState.listenerConnected && nm.areNotificationsEnabled() &&
+        nm.isNotificationListenerAccessGranted(ComponentName(this, ProbeListener::class.java)) &&
+        nm.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE &&
+        audioContextAllowed(audio, nm)
+    private fun connected() = bluetoothOutputs(audio).any { it.id == selected }
+    private val watch = object : Runnable {
+        override fun run() {
+            if (!active) return
+            if (!allowed() || !connected()) return end("Stopped: permission, route or audio context changed")
+            h.postDelayed(this, 500)
+        }
+    }
+    private fun scheduleProbe() {
+        if (!active || ReaderState.realEnabled || ReaderState.busy || probeTag != null) return
+        if (nm.getNotificationChannel(PROBE_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            ReaderState.status = "Enable the Reader test notification channel"; return
+        }
+        ReaderState.gatePassed = false
+        val tag = UUID.randomUUID().toString()
+        probeTag = tag
+        ReaderState.status = "Lock the phone now; test notification in 10 seconds"
+        h.postDelayed({
+            if (!active || probeTag != tag) return@postDelayed
+            if (!allowed() || !connected()) return@postDelayed end("Test stopped: context changed")
+            nm.notify(tag, ProbeListener.PROBE_ID, NotificationCompat.Builder(this, PROBE_CHANNEL)
+                .setSmallIcon(R.drawable.ic_slopespeak).setContentTitle("SlopeSpeak synthetic event")
+                .setContentText("Harmless notification test").setSilent(true).setAutoCancel(true).build())
+            h.postDelayed({
+                if (active && probeTag == tag) {
+                    nm.cancel(tag, ProbeListener.PROBE_ID)
+                    probeTag = null
+                    ReaderState.status = "No listener event; check notification access"
+                }
+            }, 5_000)
+        }, 10_000)
+    }
+    private fun receiveProbe(tag: String?) {
+        if (!active || tag == null || tag != probeTag) return
+        probeTag = null
+        nm.cancel(tag, ProbeListener.PROBE_ID)
+        lockedProbe = requireNotNull(getSystemService(KeyguardManager::class.java)).isKeyguardLocked
+        pending.addLast(Item("SlopeSpeak locked notification test. This is a harmless sample.",
+            SystemClock.elapsedRealtime(), true))
+        ReaderState.queueDepth = pending.size
+        drain()
+    }
+    private fun drain() {
+        if (!active || ReaderState.busy) return
+        while (pending.isNotEmpty()) {
+            val item = pending.removeFirst()
+            ReaderState.queueDepth = pending.size
+            if (SystemClock.elapsedRealtime() - item.at > 30_000 || (!item.probe && !ReaderState.realEnabled)) {
+                ReaderState.suppressed("Expired event ignored")
+                continue
+            }
+            if (!allowed() || !connected()) return end("Stopped: output or permission unavailable")
+            if (Build.VERSION.SDK_INT >= 36) begin(item)
+            return
+        }
+    }
+    @RequiresApi(36)
+    private fun begin(item: Item) {
+        synthetic = item.probe
+        currentKey = item.key
+        ReaderState.busy = true
+        ReaderState.status = "Preparing local speech"
+        val token = ++generation
+        h.postDelayed({
+            if (active && generation == token && ReaderState.busy) end("Speech timed out")
+        }, 25_000)
+        try {
+            engine = TextToSpeech(this) { status ->
+                h.post {
+                    if (!active || generation != token) return@post
+                    try {
+                        val tts = engine ?: return@post end("No speech engine")
+                        if (status != TextToSpeech.SUCCESS) return@post end("Speech engine unavailable")
+                        val voice = tts.voices?.filter {
+                            !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language &&
+                                !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+                        }?.sortedWith(compareByDescending<android.speech.tts.Voice> {
+                            it.locale.country == Locale.getDefault().country
+                        }.thenByDescending { it.quality })?.firstOrNull()
+                        if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS)
+                            return@post end("No installed offline English voice")
+                        ProbeState.voice = "Offline English voice available"
+                        // Anonymous RAM-backed, seekable descriptor: no real audio file on disk.
+                        val fd = Os.memfd_create("slopespeak-audio", 0)
+                        val output = try { ParcelFileDescriptor.dup(fd) } finally { Os.close(fd) }
+                        memory = output
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) = Unit
+                            override fun onDone(utteranceId: String?) {
+                                h.post { if (active && generation == token) prepareTrack() }
+                            }
+                            @Deprecated("Legacy callback")
+                            override fun onError(utteranceId: String?) {
+                                h.post { if (active && generation == token) end("Offline synthesis failed") }
+                            }
+                        })
+                        val result = ParcelFileDescriptor.dup(output.fileDescriptor).use {
+                            tts.synthesizeToFile(item.phrase, Bundle(), it, "reader-$token")
+                        }
+                        if (result != TextToSpeech.SUCCESS) end("Offline synthesis rejected")
+                    } catch (_: Exception) { end("Offline synthesis unavailable") }
+                }
+            }
+        } catch (_: Exception) { end("Offline speech unavailable") }
+    }
+    private fun routeOK(): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        val routes = track?.routedDevices?.map { it.id }.orEmpty()
+        return RouteGate.permits(selected, bluetoothOutputs(audio).map { it.id }.toSet(), routes)
+    }
+    private fun prepareTrack() {
+        try {
+            val fd = memory ?: return end("No synthesized audio")
+            val size = Os.fstat(fd.fileDescriptor).st_size
+            if (size !in 44L..2_000_000L) return end("Unsupported speech format")
+            Os.lseek(fd.fileDescriptor, 0L, OsConstants.SEEK_SET)
+            val bytes = ByteArray(size.toInt())
+            ParcelFileDescriptor.AutoCloseInputStream(fd).use { stream ->
+                var count = 0
+                while (count < bytes.size) {
+                    val read = stream.read(bytes, count, bytes.size - count)
+                    if (read <= 0) break
+                    count += read
+                }
+                if (count != bytes.size) return end("Incomplete speech")
+            }
+            memory = null
+            val wave = Wave.parse(bytes)
+            bytes.fill(0)
+            if (wave == null) return end("Unsupported speech format")
+            samples = wave.pcm
+            val output = bluetoothOutputs(audio).firstOrNull { it.id == selected }
+                ?: return end("Selected output disconnected")
+            if (!allowed()) return end("Audio context unavailable")
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attrs).setOnAudioFocusChangeListener({ change ->
+                    if (active && change != AudioManager.AUDIOFOCUS_GAIN) end("Stopped: audio focus lost")
+                }, h).build()
+            focus = request
+            if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return end("Audio focus denied")
+            val channel = if (wave.channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
+            frameBytes = wave.frameBytes
+            chunk = (wave.rate / 50) * frameBytes
+            silence = ByteArray(chunk)
+            val minBuffer = AudioTrack.getMinBufferSize(wave.rate, channel, AudioFormat.ENCODING_PCM_16BIT)
+            if (minBuffer <= 0) return end("Audio buffer unavailable")
+            val player = AudioTrack.Builder().setAudioAttributes(attrs)
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(wave.rate).setChannelMask(channel).build())
+                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(minBuffer, chunk * 3)).build()
+            track = player
+            player.setVolume(0f)
+            if (player.state != AudioTrack.STATE_INITIALIZED || !player.setPreferredDevice(output)) return end("Could not select headset")
+            player.addOnRoutingChangedListener(routeChange, h)
+            offset = 0
+            framesWritten = 0
+            routed = false
+            started = SystemClock.elapsedRealtime()
+            player.play()
+            ReaderState.status = "Checking actual playback route"
+            h.post(tick)
+        } catch (_: Exception) { end("Audio playback unavailable") }
+    }
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!active) return
+            val player = track ?: return end("No active audio")
+            val pcm = samples ?: return end("No speech samples")
+            if (!allowed() || !connected()) return end("Stopped: context changed")
+            val valid = routeOK()
+            if (routed && !valid) return end("Stopped: output route changed")
+            if (!routed && valid && player.playbackHeadPosition > 0) {
+                if (player.setVolume(SpeechGain.linear(gain)) != AudioTrack.SUCCESS) return end("Speech gain unavailable")
+                routed = true
+                ProbeState.route = "Selected output verified"
+            }
+            if (!routed && SystemClock.elapsedRealtime() - started > 2_500) return end("Route unconfirmed; no speech")
+            // Supply small non-blocking chunks only after actual route is verified.
+            val sent = if (!routed) player.write(silence, 0, silence.size, AudioTrack.WRITE_NON_BLOCKING)
+                else if (offset < pcm.size) {
+                    if (!routeOK()) return end("Stopped: output route changed")
+                    player.write(pcm, offset, minOf(chunk, pcm.size - offset), AudioTrack.WRITE_NON_BLOCKING)
+                        .also { if (it > 0) offset += it }
+                } else 0
+            if (sent < 0) return end("Audio buffer rejected")
+            framesWritten += sent / frameBytes
+            if (routed && offset >= pcm.size && player.playbackHeadPosition >= framesWritten) {
+                complete()
+                return
+            }
+            if (SystemClock.elapsedRealtime() - started > 15_000) return end("Playback timed out")
+            h.postDelayed(this, 10)
+        }
+    }
+    private fun complete() {
+        val probe = synthetic
+        clearUtterance()
+        if (probe) {
+            ReaderState.gatePassed = lockedProbe
+            ReaderState.status = if (lockedProbe) "Locked test completed; confirm hearing only your headset"
+                else "Test completed unlocked; repeat with phone locked"
+        } else {
+            ReaderState.announced++
+            ReaderState.status = "Announcement completed"
+        }
+        drain()
+    }
+    private fun clearUtterance() {
+        generation++
+        currentKey = null
+        h.removeCallbacks(tick)
+        track?.let {
+            runCatching { it.setVolume(0f); it.pause(); it.flush(); it.removeOnRoutingChangedListener(routeChange) }
+            runCatching { it.release() }
+        }
+        track = null
+        samples?.fill(0)
+        samples = null
+        focus?.let { runCatching { audio.abandonAudioFocusRequest(it) } }
+        focus = null
+        engine?.let { runCatching { it.stop(); it.shutdown() } }
+        engine = null
+        memory?.let { runCatching { it.close() } }
+        memory = null
+        routed = false
+        ReaderState.busy = false
+    }
+    private fun clearSession() {
+        active = false
+        h.removeCallbacksAndMessages(null)
+        clearUtterance()
+        probeTag?.let { nm.cancel(it, ProbeListener.PROBE_ID) }
+        probeTag = null
+        pending.clear()
+        fresh.clear()
+        ReaderState.queueDepth = 0
+        ReaderState.armed = false
+        runCatching { TileService.requestListeningState(this, ComponentName(this, ReaderTile::class.java)) }
+        ReaderState.realEnabled = false
+        ReaderState.gatePassed = false
+        ReaderState.enabledAt = Long.MAX_VALUE
+        ReaderState.receiveMessage = null
+        ReaderState.cancelNotification = null
+        ReaderState.receiveProbe = null
+        ReaderState.scheduleProbe = null
+        ReaderState.confirmGate = null
+        ReaderState.stop = null
+        ProbeState.route = "No active reader route"
+    }
+    private fun end(reason: String) {
+        clearSession()
+        ReaderState.status = reason
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (active) end("Reader stopped")
+        super.onTaskRemoved(rootIntent)
+    }
+    override fun onDestroy() {
+        clearSession()
+        audio.unregisterAudioDeviceCallback(devices)
+        super.onDestroy()
+    }
+    companion object {
+        const val CHANNEL = "reader-session"
+        const val PROBE_CHANNEL = "reader-synthetic"
+        const val STOP = "com.davidhayesbc.slopespeak.STOP_READER"
+        fun start(context: Context, device: Int, mode: Mode, gain: Int) {
+            if (Build.VERSION.SDK_INT < 36) return
+            context.startForegroundService(Intent(context, ReaderService::class.java)
+                .putExtra("device", device).putExtra("mode", mode.name).putExtra("gain", gain))
+        }
+    }
+}

@@ -93,6 +93,7 @@ class ProbeAudioService : Service() {
             .addAction(Notification.Action.Builder(null, "Stop test", stop).build()).build())
         active = true
         ProbeState.busy = true
+        if (ReaderState.armed) { finish("Stop reader before testing"); return START_NOT_STICKY }
         ProbeState.route = "Checking selected output"
         if (bluetoothOutputs(audio).none { it.id == selected }) {
             finish("No selected Bluetooth output connected")

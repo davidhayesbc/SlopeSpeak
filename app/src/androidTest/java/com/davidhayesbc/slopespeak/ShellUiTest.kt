@@ -19,7 +19,7 @@ class ShellUiTest {
         rule.onNodeWithText("Announcements off").assertIsDisplayed()
         rule.onNodeWithText("Arm reader").assertIsNotEnabled()
         rule.onNodeWithText("Work", substring = false).performScrollTo().performClick()
-        rule.onNodeWithText("Mode preview: Work").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Mode: Work").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Speech volume: 100%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Speech volume").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(50f) }
@@ -31,13 +31,13 @@ class ShellUiTest {
         rule.onNodeWithText("Speech volume: 100%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Test headset now").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Rules", substring = false).performClick()
-        rule.onNodeWithText("WhatsApp").assertIsDisplayed()
+        rule.onNodeWithText("WhatsApp").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Diagnostics", substring = false).performClick()
         rule.onNodeWithText("Notification access").assertIsDisplayed()
         rule.onNodeWithText("Not granted").assertIsDisplayed()
         rule.onNodeWithText("Send test notification").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Home", substring = false).performClick()
-        rule.onNodeWithText("Mode preview: Work").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Mode: Work").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Arm reader").performScrollTo().assertIsNotEnabled()
     }
 }
