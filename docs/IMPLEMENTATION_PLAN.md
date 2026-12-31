@@ -1,6 +1,6 @@
 # SlopeSpeak: implementation plan
 
-Status: approved direction, pre-implementation. Android-first; Pixel 10/11 and Bluetooth ski-helmet speakers are the initial hardware validation targets. The goal is a general-purpose notification reader, not an official resort application.
+Status: M0 feasibility implementation underway; see [device test checklist](M0_DEVICE_TEST.md). Android-first; Pixel 10/11 and Bluetooth ski-helmet speakers are the initial hardware validation targets. The goal is a general-purpose notification reader, not an official resort application.
 
 ## 1. Product outcomes and scope
 

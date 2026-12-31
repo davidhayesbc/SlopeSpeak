@@ -1,6 +1,6 @@
 # SlopeSpeak agent instructions
 
-Read [the implementation plan](docs/IMPLEMENTATION_PLAN.md) before changing code. The approved initial scope is the Kotlin/Compose shell and CI/CD pipeline; notification listener, route testing and further implementation require the next milestone decision. Keep future work milestone-scoped and report status against acceptance criteria.
+Read [the implementation plan](docs/IMPLEMENTATION_PLAN.md) before changing code. M0 device testing is approved and underway; real notification processing (M1) follows physical-device validation and the next milestone decision. Keep future work milestone-scoped and report status against acceptance criteria.
 
 - Android/Kotlin, offline-first, no runtime cloud AI or dedicated backend for the core reader. Prefer small understandable modules, pure rule evaluation and pluggable adapters. Use explicit manual Work/Leisure mode and a separate arming switch first. Never automatically turn Work mode on from location or a schedule until approved.
 - Notification access is opt-in and broad at OS level. Only process allowlisted apps and selected conversations; default deny unknowns. Work-only restrictions override broad allow. Never bypass sensitive/redacted notification restrictions, read private message databases, collect private contact/group identities, or add accessibility automation. No auto-send/reply. Do not retain or log real message bodies. Use synthetic fixture content. Never commit private source identifiers, endpoints, tokens, paths, device IDs, keystores or personal screenshots.

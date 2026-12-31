@@ -2,7 +2,7 @@
 
 A proposed Android notification-to-speech app for selected messages and mountain updates, designed for headphones and pocket-first use.
 
-**Status: shell preview.** The Kotlin/Compose navigation shell and CI/CD infrastructure are implemented; actual notification processing, audio permissions, speech and mountain feeds are not yet implemented.
+**Status: M0 device-test preview.** Synthetic offline speech, explicit Bluetooth route selection and notification-listener diagnostics are implemented. Actual message reading and mountain feeds remain disabled pending hardware validation.
 
 ## What it will do
 
@@ -16,7 +16,7 @@ A proposed Android notification-to-speech app for selected messages and mountain
 
 [GitHub Actions](https://github.com/davidhayesbc/SlopeSpeak/actions) · [APK releases](https://github.com/davidhayesbc/SlopeSpeak/releases) · [Release and signing setup](docs/RELEASE_SETUP.md)
 
-The shell has Home, Rules and Diagnostics, with a preview of manual Work/Leisure mode. Reader stays disabled. The preview release is gated on a dedicated persistent key, successful tests and verified signature.
+Home, Rules and Diagnostics include a manual Work/Leisure mode preview. The real reader stays disabled. See [the M0 phone test checklist](docs/M0_DEVICE_TEST.md). The preview release is gated on a dedicated persistent key, successful tests and verified signature.
 
 ## Plan
 
