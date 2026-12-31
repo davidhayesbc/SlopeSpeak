@@ -25,6 +25,9 @@ jobs:
     name: Test and build exact commit
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      ANDROID_AVD_HOME: ${{ runner.temp }}/slope-avd
+      ANDROID_USER_HOME: ${{ runner.temp }}/slope-android
     steps:
       - name: Reject publish outside trusted main
         if: github.event_name == 'workflow_dispatch' && inputs.publish
@@ -111,7 +114,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb logcat -d -t 1000 > "$RUNNER_TEMP/slope-logcat.txt" 2>/dev/null || true
+          timeout 15 adb logcat -d -t 1000 > "$RUNNER_TEMP/slope-logcat.txt" 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -129,7 +132,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          adb emu kill || true
+          timeout 15 adb emu kill || true
+          timeout 10 adb kill-server || true
           if [[ -f "$RUNNER_TEMP/slope-kvm.acl" ]]; then sudo setfacl --restore="$RUNNER_TEMP/slope-kvm.acl"; fi
 
   publish:
