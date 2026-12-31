@@ -23,16 +23,16 @@ grep -F "package: name='com.davidhayesbc.slopespeak' versionCode='$GITHUB_RUN_NU
 if grep -q '^application-debuggable' "$RUNNER_TEMP/slope-badging.txt"; then exit 1; fi
 "$tools/aapt2" dump permissions "dist/$APK_NAME" > "$RUNNER_TEMP/slope-permissions.txt"
 if grep -E 'android.permission.(INTERNET|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|BLUETOOTH_CONNECT|BIND_NOTIFICATION_LISTENER_SERVICE)' "$RUNNER_TEMP/slope-permissions.txt"; then
-  echo 'Unexpected capability in M0 preview' >&2; exit 1
+  echo 'Unexpected capability in reader preview' >&2; exit 1
 fi
 rm -f dist/*.idsig
 (cd dist && sha256sum "$APK_NAME" > SHA256SUMS.txt)
 printf '%s\n' "$RELEASE_TAG" > dist/TAG.txt
 printf 'Version: %s\nBuild: %s\nCommit: %s\nCertificate SHA-256: %s\n' "$SLOPESPEAK_VERSION_NAME" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$cert" > dist/BUILD_INFO.txt
 cat > dist/RELEASE_NOTES.md <<EOF
-SlopeSpeak $RELEASE_TAG — M0 device-test preview.
+SlopeSpeak $RELEASE_TAG — M1 reader preview.
 
-Synthetic offline speech test with adjustable per-announcement volume (default 100%), selected Bluetooth route validation, delayed lock-screen/music ducking check, and opt-in notification listener connectivity probe. Real notifications are ignored; no message reader or mountain feed is enabled. No Internet permission. See docs/M0_DEVICE_TEST.md for physical tests.
+Selected-conversation rules for supported messaging apps, explicit Work/Leisure mode, a foreground session that begins in synthetic-only mode, locked notification listener-to-speech test, explicit confirmation before actual messages, adjustable speech gain, and route-aware streaming. No mountain feeds, Internet permission or message files. See docs/M1_READER_TEST.md for device testing. Real notification behavior is not validated on physical hardware.
 
 Built and tested in Android CI; release certificate and APK SHA-256 verified. The install-and-launch check runs on an emulator. Actual Pixel/Chips hardware is not tested. Future previews signed with the same certificate can update in place.
 EOF
