@@ -43,7 +43,8 @@ synthesized audio is persisted. The notification-only reader has no Internet per
    and recover. Diagnostics has a Copy diagnostics button that copies fixed
    status/reason strings, counts and source modes, not message text, aliases,
    device names or identifiers.
-7. Check rules persist on restart and app update, the reader is off, and no
+7. Home > Voice: choose an installed offline English voice, play sample through selected headset, and check the same voice during a ride. Automatic prefers device locale and voice quality; missing voice uses an eligible local fallback. Changes disabled during ride/sample. Speech volume 10-150%, default 120%; old quieter settings stay unchanged, legacy 100% upgrades to 120%. Above 100% applies soft peak limiting to PCM only. Test music duck/restore and headset audibility without changing system volume.
+8. Check rules persist on restart and app update, the reader is off, and no
    backlog is read. The recent list is intentionally not a message history.
 
 Known limits: supported message packages must expose a readable MessagingStyle

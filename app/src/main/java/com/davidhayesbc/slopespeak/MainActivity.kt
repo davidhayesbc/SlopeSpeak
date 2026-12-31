@@ -57,8 +57,11 @@ fun SlopeSpeakShell() {
     var outputs by remember { mutableStateOf(bluetoothOutputs(audio)) }
     var selected by remember { mutableStateOf<Int?>(null) }
     val speechPrefs = remember { context.getSharedPreferences("speech_settings", android.content.Context.MODE_PRIVATE) }
-    var speechGain by remember { mutableIntStateOf(SpeechGain.percent(
-        speechPrefs.getInt("speech_gain_percent", SpeechGain.DEFAULT_PERCENT))) }
+    var speechGain by remember { mutableIntStateOf(
+        if (speechPrefs.contains("speech_gain_v2")) SpeechGain.percent(speechPrefs.getInt("speech_gain_v2", SpeechGain.DEFAULT_PERCENT))
+        else SpeechGain.migrateLegacy(if (speechPrefs.contains("speech_gain_percent")) speechPrefs.getInt("speech_gain_percent", 100) else null)) }
+    var voiceLabel by remember { mutableStateOf(VoiceSettings.label(context)) }
+    var voicePickerOpen by remember { mutableStateOf(false) }
     var notificationAccess by remember { mutableStateOf(false) }
     var canPost by remember { mutableStateOf(false) }
     var quiet by remember { mutableStateOf(false) }
@@ -190,13 +193,15 @@ fun SlopeSpeakShell() {
                             val next = SpeechGain.percent(value.roundToInt())
                             if (next != speechGain) {
                                 speechGain = next
-                                speechPrefs.edit().putInt("speech_gain_percent", next).apply()
+                                speechPrefs.edit().putInt("speech_gain_v2", next).apply()
                             }
                         },
                         valueRange = SpeechGain.MIN_PERCENT.toFloat()..SpeechGain.MAX_PERCENT.toFloat(),
-                        steps = 8, enabled = !ProbeState.busy && !ReaderState.armed,
+                        steps = 13, enabled = !ProbeState.busy && !ReaderState.armed,
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Speech volume" })
-                    Text("Changes SlopeSpeak only; music and system volume stay unchanged.")
+                    Text("Above 100% boosts speech with peak limiting. Music and system volume stay unchanged.")
+                    OutlinedButton(onClick = { voicePickerOpen = true }, enabled = !ReaderState.armed && !ProbeState.busy,
+                        modifier = Modifier.fillMaxWidth()) { Text("Voice: $voiceLabel") }
                     if (quiet) Text("Announcements require normal ringer, no call and Do Not Disturb off.")
                     if (!ReaderState.armed && outputs.any { it.id == selected && HeadsetSetup.preferred(context, it) }) {
                         OutlinedButton(onClick = {
@@ -219,7 +224,7 @@ fun SlopeSpeakShell() {
                             appendLine("Selected headset remembered: ${outputs.any { it.id == selected && HeadsetSetup.preferred(context, it) }}")
                             appendLine("Session: ${ReaderState.status}; armed: ${ReaderState.armed}; announcing: ${ReaderState.realEnabled}")
                             appendLine("Mode: ${state.mode.name}; gain: $speechGain%; route: ${ProbeState.route}")
-                            appendLine("Offline voice: ${ProbeState.voice}; synthetic test: ${ProbeState.result}")
+                            appendLine("Voice preference: $voiceLabel; actual: ${ProbeState.voice}; synthetic test: ${ProbeState.result}")
                             appendLine("Received: ${ReaderState.received}; played: ${ReaderState.announced}; suppressed: ${ReaderState.skipped}; queue: ${ReaderState.queueDepth}; no ID: ${ReaderState.unidentified}")
                             appendLine("Last notification decision: ${ReaderState.lastDecision}")
                             ReaderState.reasons.toSortedMap().forEach { (reason, count) -> appendLine("$reason: $count") }
@@ -276,6 +281,12 @@ fun SlopeSpeakShell() {
             }
         }
     }
+    if (voicePickerOpen) VoicePicker(
+        onDismiss = { voicePickerOpen = false },
+        onSelected = { voiceLabel = VoiceSettings.label(context) },
+        sampleReady = selected != null && canPost && !quiet && !ReaderState.armed,
+        onSample = { start(false) }
+    )
 }
 
 @Composable

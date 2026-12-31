@@ -24,7 +24,6 @@ import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.io.File
-import java.util.Locale
 
 fun bluetoothOutputs(manager: AudioManager): List<AudioDeviceInfo> =
     manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
@@ -116,15 +115,8 @@ class ProbeAudioService : Service() {
                     if (!active) return@post
                     val engine = tts ?: return@post finish("No speech engine")
                     if (status != TextToSpeech.SUCCESS) return@post finish("Speech engine unavailable")
-                    val voice = engine.voices?.filter {
-                        !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language &&
-                            !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
-                    }?.sortedWith(compareByDescending<android.speech.tts.Voice> {
-                        it.locale.country == Locale.getDefault().country
-                    }.thenByDescending { it.quality })?.firstOrNull()
-                    if (voice == null || engine.setVoice(voice) != TextToSpeech.SUCCESS)
-                        return@post finish("No installed offline English voice")
-                    ProbeState.voice = "Offline English voice available"
+                    ProbeState.voice = VoiceSettings.activate(engine, VoiceSettings.preferred(this))
+                        ?: return@post finish("No installed offline English voice")
                     val file = File.createTempFile("synthetic-probe-", ".wav", cacheDir)
                     wavFile = file
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -172,6 +164,7 @@ class ProbeAudioService : Service() {
             speechStartFrame = wave.rate * 2
             finishFrame = speechStartFrame + wave.frames
             val pcm = ByteArray(finishFrame * wave.frameBytes)
+            SpeechGain.boostPcm16(wave.pcm, speechGain)
             wave.pcm.copyInto(pcm, speechStartFrame * wave.frameBytes)
             val track = AudioTrack.Builder().setAudioAttributes(attributes)
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)

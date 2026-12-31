@@ -6,12 +6,32 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProbeTest {
-    @Test fun speechGainDefaultsToFullAndClampsToValidRange() {
-        assertEquals(100, SpeechGain.DEFAULT_PERCENT)
+    @Test fun speechGainDefaultsToModestBoostAndClampsToValidRange() {
+        assertEquals(120, SpeechGain.DEFAULT_PERCENT)
         assertEquals(1f, SpeechGain.linear(100), 0.0001f)
         assertEquals(0.5f, SpeechGain.linear(50), 0.0001f)
         assertEquals(0.1f, SpeechGain.linear(-1), 0.0001f)
         assertEquals(1f, SpeechGain.linear(200), 0.0001f)
+        assertEquals(150, SpeechGain.percent(200))
+        assertEquals(120, SpeechGain.migrateLegacy(100))
+        assertEquals(50, SpeechGain.migrateLegacy(50))
+        assertEquals(120, SpeechGain.migrateLegacy(null))
+    }
+    @Test fun speechBoostImprovesModerateSamplesAndLimitsPeaks() {
+        val original = ByteBuffer.allocate(10).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0); putShort(10000); putShort(-10000); putShort(32767); putShort(-32768)
+        }.array()
+        val unchanged = original.copyOf()
+        SpeechGain.boostPcm16(unchanged, 100)
+        assertArrayEquals(original, unchanged)
+        val boosted = original.copyOf()
+        SpeechGain.boostPcm16(boosted, 150)
+        val result = ByteBuffer.wrap(boosted).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0, result.short.toInt())
+        assertEquals(15000, result.short.toInt())
+        assertEquals(-15000, result.short.toInt())
+        assertTrue(result.short.toInt() in 25000..32766)
+        assertTrue(result.short.toInt() in -32766..-25000)
     }
     @Test fun routeGuardRequiresExactlySelectedConnectedOutput() {
         assertTrue(RouteGate.permits(7, setOf(7), listOf(7)))
