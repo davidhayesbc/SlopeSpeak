@@ -22,15 +22,15 @@ Non-goals: reading a messenger's message database, registering a WhatsApp Busine
 1. Short explanation with an example utterance and privacy disclosure: Android's notification access is broad, although the app only processes locally allowlisted sources.
 2. Button opens Android's notification access settings. The user enables this app explicitly. Show actual granted/connected status; no UI automation.
 3. Choose a paired audio device using Nearby devices permission when needed. Distinguish connected from actively routed. A test button speaks a harmless, synthetic phrase only when routing checks pass. Permit changing device selection.
-4. Review app-wide defaults: Brief alert starts enabled for supported message apps after explicit arming and locked-test confirmation. Choose Ignore, Sender only or Short message as needed. New eligible conversations appear automatically in a bounded, RAM-only recent list. Set Work, Important, Muted or Custom on exceptions; no mandatory discovery. Do not imply that an entire WhatsApp channel directory can be enumerated.
-5. Choose voice and rate (offline voice only by default), then add Quick Settings tile. Default disabled until the user explicitly arms it.
+4. Review app-wide defaults: Brief alert starts enabled for supported message apps after explicitly starting a ride and successful headset route verification. Choose Ignore, Sender only or Short message as needed. New eligible conversations appear automatically in a bounded, RAM-only recent list. Set Work, Important, Muted or Custom on exceptions; no mandatory discovery. Do not imply that an entire WhatsApp channel directory can be enumerated.
+5. Choose voice and rate (offline voice only by default), then add Quick Settings tile. Default disabled until the user explicitly starts a ride. Start ride automatically speaks a harmless ready phrase through the selected verified playback route, then activates the reader. No mandatory test session or confirmation taps. If Android exposes a stable device address, remember a local hash for convenience; this does not authorize future speech. Every speech event still checks actual route.
 
 ### Dashboard
 
-- Top: large on/off control; clear active mode (Leisure or Work); selected audio device, connected/routed state and reason if not speaking.
+- Top: large Start ride / Stop ride control; clear active mode (Leisure or Work); selected audio device, connected/routed state and reason if not speaking.
 - Primary actions: test sound, pause/resume, change mode. Add a system Quick Settings toggle for arming and a second optional mode tile; active state visible. Use accessible labels, large touch targets and high contrast.
 - Rules screen: Apps (Ignore, Brief alert, Sender only, Short message); Chats (recent eligible conversations and saved overrides); Tags (shared Work-only, Important and Muted policies). Work and Important can inherit app speech or use a shared explicit style; Important has a shared mode. Muted always denies. Legacy custom overrides retain their mode and style. A separate mountain section exposes source/category/lift filters.
-- Diagnostics: permission and listener status, audio route, TTS engine/offline voice, last non-sensitive decision/reason, queue depth, duplicate and dropped counts, feed freshness. No notification body or contact metadata in logs or reports. A controlled in-app preview can use synthetic messages.
+- Diagnostics: permission and listener status, audio route, TTS engine/offline voice, last non-sensitive decision/reason, queue depth, duplicate and dropped counts, feed freshness. Copy diagnostics exports fixed non-sensitive reason strings and counts. No notification body, contact metadata or device identifiers in logs or reports. A controlled in-app preview can use synthetic messages.
 - Future settings: local-only export/import of rules, opt-in with preview (personal conversation aliases are private), scheduled mode activation, quiet hours and optional media behavior. The initial UI is deliberately small; no mandatory account screen.
 
 Do not encourage a user to interact with the screen while moving on a slope. Keep announcements brief and volume within user settings; preserve ambient awareness.
@@ -66,7 +66,7 @@ Example matrix (synthetic names; stored configuration is local):
 | Mountain lift / selected lifts | on | configurable | lift + new status |
 | Unmatched stable eligible conversations in enabled message apps | on | on | app default brief; other apps and unsupported notifications ignored |
 
-A Work/Leisure toggle is explicit, local, and independent of the arming switch. Changing mode immediately cancels or re-evaluates pending speech; don't replay old Work notifications in Leisure. Disarm clears pending messages. Do not silently re-arm when the app process dies, after reboot, or an unknown headset connects. In later milestones a ContextProvider interface can support a locally configured shift schedule, calendar consent, or optional geofences, with explicit override and no assumption that location means the user is working.
+A Work/Leisure toggle is explicit, local, and independent of the arming switch. Changing mode during a ride immediately cancels pending and current speech; don't replay old Work notifications in Leisure. Disarm clears pending messages. Do not silently re-arm when the app process dies, after reboot, or an unknown headset connects. In later milestones a ContextProvider interface can support a locally configured shift schedule, calendar consent, or optional geofences, with explicit override and no assumption that location means the user is working.
 
 ## 4. Android implementation
 
