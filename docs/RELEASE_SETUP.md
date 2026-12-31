@@ -27,7 +27,7 @@ Example PowerShell (after generating the key in a private directory and authenti
     keytool -list -v -keystore .\slopespeak-preview.p12 -alias slopespeak-preview
     gh variable set SLOPESPEAK_CERT_SHA256 --body <certificate-fingerprint> --repo davidhayesbc/SlopeSpeak
 
-Replace the fingerprint placeholder with the real public fingerprint, not a key or password. Confirm secret names and variable exist, not their values. Then run the Actions workflow on main with publish enabled. Signing uses secrets only in the signing step; the private key stays out of the release assets; no fallback to an ephemeral/debug key.
+Replace the fingerprint placeholder with the real public fingerprint, not a key or password. Confirm secret names and variable exist, not their values. Then run the Actions workflow on main with publish enabled. The release signer selects the sole private key in the PKCS12 container without assuming its provider-specific alias; the expected certificate fingerprint must match. Signing uses secrets only in the signing step; the private key stays out of the release assets; no fallback to an ephemeral/debug key.
 
 ## Version convention
 

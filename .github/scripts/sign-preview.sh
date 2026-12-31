@@ -12,7 +12,7 @@ printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
 unset KEYSTORE_B64
 tools="$ANDROID_HOME/build-tools/36.0.0"
 "$tools/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$aligned"
-"$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias slopespeak-preview \
+"$tools/apksigner" sign --ks "$key" --ks-type PKCS12 \
   --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out "dist/$APK_NAME" "$aligned"
 "$tools/apksigner" verify --verbose --print-certs "dist/$APK_NAME" > "$RUNNER_TEMP/slope-cert.txt"
 cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/slope-cert.txt" | head -n 1 | tr '[:upper:]' '[:lower:]')"
