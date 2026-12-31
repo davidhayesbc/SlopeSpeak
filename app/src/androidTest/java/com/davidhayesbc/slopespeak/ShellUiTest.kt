@@ -22,15 +22,19 @@ class ShellUiTest {
         rule.onNodeWithText("Start ride").assertIsNotEnabled()
         rule.onNodeWithText("Work", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Mode: Work").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Speech volume: 100%").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Speech volume: 120%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Speech volume").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(50f) }
         rule.onNodeWithText("Speech volume: 50%").performScrollTo().assertIsDisplayed()
         rule.activityRule.scenario.recreate()
         rule.onNodeWithText("Speech volume: 50%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Speech volume").performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(100f) }
-        rule.onNodeWithText("Speech volume: 100%").performScrollTo().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(120f) }
+        rule.onNodeWithText("Speech volume: 120%").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Voice: Automatic").performScrollTo().performClick()
+        rule.onNodeWithText("Choose offline voice").assertIsDisplayed()
+        rule.onNodeWithText("Automatic", substring = false).assertIsDisplayed()
+        rule.onNodeWithText("Done", substring = false).performClick()
         rule.onNodeWithText("Rules", substring = false).performClick()
         rule.onNodeWithText("WhatsApp").performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("Brief alert  ▾").assertCountEquals(4)

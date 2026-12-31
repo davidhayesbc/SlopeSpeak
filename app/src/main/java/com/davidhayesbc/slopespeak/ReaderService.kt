@@ -29,7 +29,6 @@ import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.RequiresApi
 import android.service.quicksettings.TileService
-import java.util.Locale
 
 /** Explicit foreground session, no background service starts, no persisted audio or text. */
 class ReaderService : Service() {
@@ -220,15 +219,8 @@ class ReaderService : Service() {
                     try {
                         val tts = engine ?: return@post speechFailed("No speech engine")
                         if (status != TextToSpeech.SUCCESS) return@post speechFailed("Speech engine unavailable")
-                        val voice = tts.voices?.filter {
-                            !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language &&
-                                !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
-                        }?.sortedWith(compareByDescending<android.speech.tts.Voice> {
-                            it.locale.country == Locale.getDefault().country
-                        }.thenByDescending { it.quality })?.firstOrNull()
-                        if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS)
-                            return@post speechFailed("No installed offline English voice")
-                        ProbeState.voice = "Offline English voice available"
+                        ProbeState.voice = VoiceSettings.activate(tts, VoiceSettings.preferred(this))
+                            ?: return@post speechFailed("No installed offline English voice")
                         // Anonymous RAM-backed, seekable descriptor: no real audio file on disk.
                         val fd = Os.memfd_create("slopespeak-audio", 0)
                         val output = try { ParcelFileDescriptor.dup(fd) } finally { Os.close(fd) }
@@ -303,6 +295,7 @@ class ReaderService : Service() {
         }
         try {
             samples = wave.pcm
+            SpeechGain.boostPcm16(wave.pcm, gain)
             val output = bluetoothOutputs(audio).firstOrNull { it.id == selected }
                 ?: return end("Selected output disconnected")
             if (!allowed()) return end("Audio context unavailable")
