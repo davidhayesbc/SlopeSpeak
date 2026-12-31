@@ -23,7 +23,7 @@ grep -F "package: name='com.davidhayesbc.slopespeak' versionCode='$GITHUB_RUN_NU
 if grep -q '^application-debuggable' "$RUNNER_TEMP/slope-badging.txt"; then exit 1; fi
 "$tools/aapt2" dump permissions "dist/$APK_NAME" > "$RUNNER_TEMP/slope-permissions.txt"
 if grep -E 'android.permission.(INTERNET|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|BLUETOOTH_CONNECT|BIND_NOTIFICATION_LISTENER_SERVICE)' "$RUNNER_TEMP/slope-permissions.txt"; then
-  echo 'Unexpected capability in shell preview' >&2; exit 1
+  echo 'Unexpected capability in M0 preview' >&2; exit 1
 fi
 rm -f dist/*.idsig
 (cd dist && sha256sum "$APK_NAME" > SHA256SUMS.txt)
@@ -32,7 +32,7 @@ printf 'Version: %s\nBuild: %s\nCommit: %s\nCertificate SHA-256: %s\n' "$SLOPESP
 cat > dist/RELEASE_NOTES.md <<EOF
 SlopeSpeak $RELEASE_TAG — shell preview.
 
-Installable Kotlin/Compose shell, with home, rule placeholders, diagnostics, and mode preview. The reader remains off; no notification listener, Bluetooth routing, speech, or mountain feed is implemented. No Internet permission.
+Synthetic offline speech test, selected Bluetooth route validation, delayed lock-screen/music ducking check, and opt-in notification listener connectivity probe. Real notifications are ignored; no message reader or mountain feed is enabled. No Internet permission. See docs/M0_DEVICE_TEST.md for physical tests.
 
 Built and tested in Android CI; release certificate and APK SHA-256 verified. The install-and-launch check runs on an emulator. Actual Pixel/Chips hardware is not tested. Future previews signed with the same certificate can update in place.
 EOF
