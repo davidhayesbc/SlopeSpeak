@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HeadsetSetupTest {
+    @Test fun defaultsToOnlyConnectedDeviceWithoutStarting() {
+        assertEquals(7, HeadsetSetup.choose(listOf(7), emptyList()))
+        assertEquals(7, HeadsetSetup.choose(listOf(7), listOf(8)))
+        assertNull(HeadsetSetup.choose(emptyList(), listOf(8)))
+        assertNull(HeadsetSetup.choose(listOf(7, 8), emptyList()))
+        assertEquals(8, HeadsetSetup.choose(listOf(7, 8), listOf(8)))
+        assertNull(HeadsetSetup.choose(listOf(7, 8), listOf(7, 8)))
+    }
     @Test fun identityRequiresNonPlaceholderAddress() {
         assertNull(HeadsetSetup.fingerprint(8, null))
         assertNull(HeadsetSetup.fingerprint(8, " "))

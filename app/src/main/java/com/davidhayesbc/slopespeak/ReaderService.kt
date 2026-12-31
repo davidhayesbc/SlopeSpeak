@@ -208,15 +208,18 @@ class ReaderService : Service() {
         ReaderState.status = "Preparing local speech"
         val token = ++generation
         h.postDelayed({
-            if (active && generation == token && ReaderState.busy) end("Speech timed out")
+            if (active && generation == token && ReaderState.busy) {
+                if (track != null) end("Playback timed out")
+                else speechFailed("Speech synthesis timed out")
+            }
         }, 25_000)
         try {
             engine = TextToSpeech(this) { status ->
                 h.post {
                     if (!active || generation != token) return@post
                     try {
-                        val tts = engine ?: return@post end("No speech engine")
-                        if (status != TextToSpeech.SUCCESS) return@post end("Speech engine unavailable")
+                        val tts = engine ?: return@post speechFailed("No speech engine")
+                        if (status != TextToSpeech.SUCCESS) return@post speechFailed("Speech engine unavailable")
                         val voice = tts.voices?.filter {
                             !it.isNetworkConnectionRequired && it.locale.language == Locale.ENGLISH.language &&
                                 !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
@@ -224,7 +227,7 @@ class ReaderService : Service() {
                             it.locale.country == Locale.getDefault().country
                         }.thenByDescending { it.quality })?.firstOrNull()
                         if (voice == null || tts.setVoice(voice) != TextToSpeech.SUCCESS)
-                            return@post end("No installed offline English voice")
+                            return@post speechFailed("No installed offline English voice")
                         ProbeState.voice = "Offline English voice available"
                         // Anonymous RAM-backed, seekable descriptor: no real audio file on disk.
                         val fd = Os.memfd_create("slopespeak-audio", 0)
@@ -237,50 +240,76 @@ class ReaderService : Service() {
                             }
                             @Deprecated("Legacy callback")
                             override fun onError(utteranceId: String?) {
-                                h.post { if (active && generation == token) end("Offline synthesis failed") }
+                                h.post { if (active && generation == token) speechFailed("Offline synthesis failed") }
                             }
                         })
                         val result = ParcelFileDescriptor.dup(output.fileDescriptor).use {
                             tts.synthesizeToFile(item.phrase, Bundle(), it, "reader-$token")
                         }
-                        if (result != TextToSpeech.SUCCESS) end("Offline synthesis rejected")
-                    } catch (_: Exception) { end("Offline synthesis unavailable") }
+                        if (result != TextToSpeech.SUCCESS) speechFailed("Offline synthesis rejected")
+                    } catch (_: Exception) { speechFailed("Offline synthesis unavailable") }
                 }
             }
-        } catch (_: Exception) { end("Offline speech unavailable") }
+        } catch (_: Exception) { speechFailed("Offline speech unavailable") }
     }
     private fun routeOK(): Boolean {
         if (Build.VERSION.SDK_INT < 36) return false
         val routes = track?.routedDevices?.map { it.id }.orEmpty()
         return RouteGate.permits(selected, bluetoothOutputs(audio).map { it.id }.toSet(), routes)
     }
+    /** An individual synthesis/content failure must not disarm an established ride.
+     * Route, permission, focus, and startup failures remain hard stops. */
+    private fun speechFailed(reason: String) {
+        if (!active) return
+        if (!SpeechFailurePolicy.canContinue(startup, ReaderState.realEnabled, allowed(), connected(), track != null)) {
+            end(reason)
+            return
+        }
+        clearUtterance()
+        ReaderState.suppressed(reason)
+        ReaderState.status = "Announcements on - ${ReaderState.mode.name}"
+        drain()
+    }
+
     private fun prepareTrack() {
-        try {
-            val fd = memory ?: return end("No synthesized audio")
+        val wave = try {
+            val fd = memory ?: return speechFailed("No synthesized audio")
             val size = Os.fstat(fd.fileDescriptor).st_size
-            if (size !in 44L..2_000_000L) return end("Unsupported speech format")
+            if (size !in 44L..Wave.MAX_BYTES.toLong())
+                return speechFailed(WaveFailure.SIZE.reason)
             Os.lseek(fd.fileDescriptor, 0L, OsConstants.SEEK_SET)
             val bytes = ByteArray(size.toInt())
-            ParcelFileDescriptor.AutoCloseInputStream(fd).use { stream ->
-                var count = 0
-                while (count < bytes.size) {
-                    val read = stream.read(bytes, count, bytes.size - count)
-                    if (read <= 0) break
-                    count += read
+            try {
+                val input = ParcelFileDescriptor.AutoCloseInputStream(fd)
+                memory = null // the stream now owns this descriptor
+                input.use { stream ->
+                    var count = 0
+                    while (count < bytes.size) {
+                        val read = stream.read(bytes, count, bytes.size - count)
+                        if (read <= 0) break
+                        count += read
+                    }
+                    if (count != bytes.size) return speechFailed("Incomplete speech")
                 }
-                if (count != bytes.size) return end("Incomplete speech")
+                when (val result = Wave.inspect(bytes)) {
+                    is WaveResult.Valid -> result.wave
+                    is WaveResult.Invalid -> return speechFailed(result.failure.reason)
+                }
+            } finally {
+                bytes.fill(0)
             }
-            memory = null
-            val wave = Wave.parse(bytes)
-            bytes.fill(0)
-            if (wave == null) return end("Unsupported speech format")
+        } catch (_: Exception) {
+            return speechFailed("Speech audio could not be decoded")
+        }
+        try {
             samples = wave.pcm
             val output = bluetoothOutputs(audio).firstOrNull { it.id == selected }
                 ?: return end("Selected output disconnected")
             if (!allowed()) return end("Audio context unavailable")
+            val focusGeneration = generation
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(attrs).setOnAudioFocusChangeListener({ change ->
-                    if (active && change != AudioManager.AUDIOFOCUS_GAIN) end("Stopped: audio focus lost")
+                    if (active && generation == focusGeneration && change != AudioManager.AUDIOFOCUS_GAIN) end("Stopped: audio focus lost")
                 }, h).build()
             focus = request
             if (audio.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return end("Audio focus denied")

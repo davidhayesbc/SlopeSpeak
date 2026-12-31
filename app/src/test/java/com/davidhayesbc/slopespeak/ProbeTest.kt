@@ -21,16 +21,29 @@ class ProbeTest {
         assertFalse(RouteGate.permits(7, setOf(7, 8), listOf(8)))
         assertFalse(RouteGate.permits(7, setOf(7, 8), listOf(7, 8)))
     }
-    private fun wave(): ByteArray = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN).apply {
-        put("RIFF".toByteArray()); putInt(40); put("WAVEfmt ".toByteArray()); putInt(16)
+    private fun wave(samples: Int = 2): ByteArray = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN).apply {
+        put("RIFF".toByteArray()); putInt(36 + samples * 2); put("WAVEfmt ".toByteArray()); putInt(16)
         putShort(1); putShort(1); putInt(16000); putInt(32000); putShort(2); putShort(16)
-        put("data".toByteArray()); putInt(4); putInt(0)
+        put("data".toByteArray()); putInt(samples * 2); repeat(samples) { putShort(0) }
     }.array()
     @Test fun parsesBoundedPcm() {
         val parsed = requireNotNull(Wave.parse(wave()))
         assertEquals(16000, parsed.rate)
         assertEquals(1, parsed.channels)
         assertEquals(2, parsed.frames)
+    }
+    @Test fun overlongSpeechRejectedAndNextValidMessageDecodes() {
+        assertTrue(Wave.inspect(wave()) is WaveResult.Valid)
+        assertEquals(WaveFailure.DURATION, (Wave.inspect(wave(16000 * 10 + 1)) as WaveResult.Invalid).failure)
+        assertTrue(SpeechFailurePolicy.canContinue(false, true, true, true, false))
+        assertTrue(Wave.inspect(wave()) is WaveResult.Valid)
+    }
+    @Test fun speechFailuresOnlyRecoverBeforePlaybackInEstablishedRide() {
+        assertFalse(SpeechFailurePolicy.canContinue(true, true, true, true, false))
+        assertFalse(SpeechFailurePolicy.canContinue(false, false, true, true, false))
+        assertFalse(SpeechFailurePolicy.canContinue(false, true, false, true, false))
+        assertFalse(SpeechFailurePolicy.canContinue(false, true, true, false, false))
+        assertFalse(SpeechFailurePolicy.canContinue(false, true, true, true, true))
     }
     @Test fun malformedAndUnsupportedWavFailClosed() {
         assertNull(Wave.parse(wave().copyOf(43)))
