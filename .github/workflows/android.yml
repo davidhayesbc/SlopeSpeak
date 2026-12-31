@@ -25,9 +25,6 @@ jobs:
     name: Test and build exact commit
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      ANDROID_AVD_HOME: ${{ runner.temp }}/slope-avd
-      ANDROID_USER_HOME: ${{ runner.temp }}/slope-android
     steps:
       - name: Reject publish outside trusted main
         if: github.event_name == 'workflow_dispatch' && inputs.publish
@@ -60,6 +57,8 @@ jobs:
             'emulator' 'system-images;android-35;default;x86_64'
           # Installing platform-tools does not guarantee adb is on the runner PATH.
           test -x "$ANDROID_HOME/platform-tools/adb"
+          echo "ANDROID_AVD_HOME=$RUNNER_TEMP/slope-avd" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$RUNNER_TEMP/slope-android" >> "$GITHUB_ENV"
           printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: Run JVM tests, lint and build
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
