@@ -42,8 +42,11 @@ class ReaderService : Service() {
     private var generation = 0
     private var startup = false
     private val fresh = FreshEvents()
-    private data class Item(val phrase: String, val at: Long, val welcome: Boolean, val key: String? = null)
+    private val freshMountain = FreshMountainAlerts()
+    private data class Item(val phrase: String, val at: Long, val welcome: Boolean, val key: String? = null,
+        val lift: AlpineLift? = null)
     private var currentKey: String? = null
+    private var currentLift: AlpineLift? = null
     private val pending = ArrayDeque<Item>()
     private var engine: TextToSpeech? = null
     private var memory: ParcelFileDescriptor? = null
@@ -110,6 +113,8 @@ class ReaderService : Service() {
         ReaderState.skipped = 0
         ReaderState.unidentified = 0
         ReaderState.received = 0
+        ReaderState.mountainReceived = 0
+        ReaderState.mountainQueued = 0
         ReaderState.resetReasons()
         ReaderState.lastDecision = "Waiting for a new message"
         ReaderState.status = "Connecting to headset"
@@ -122,6 +127,28 @@ class ReaderService : Service() {
                     drain()
                 } else ReaderState.suppressed("Queue full; new message ignored")
             } else if (active) ReaderState.suppressed("Duplicate, stale or unavailable event ignored")
+        }
+        ReaderState.receiveMountain = { alert, time, notificationKey ->
+            if (active && ReaderState.realEnabled && allowed() && connected() &&
+                MountainRules.allowed(RuleStore.mountain, alert, ReaderState.mode) &&
+                freshMountain.accept(alert, time, ReaderState.enabledAt, System.currentTimeMillis())) {
+                val lift = (alert as? MountainAlert.Lift)?.lift
+                if (lift != null) {
+                    // A newer explicit report supersedes an older queued report for that lift.
+                    pending.removeAll { it.lift == lift }
+                    ReaderState.queueDepth = pending.size
+                    if (currentLift == lift) clearUtterance()
+                }
+                if (pending.size < 4) {
+                    pending.addLast(Item(alert.phrase, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - time).coerceAtLeast(0L), false, notificationKey, lift))
+                    ReaderState.mountainQueued++
+                    ReaderState.queueDepth = pending.size
+                    drain()
+                } else {
+                    ReaderState.suppressed("Queue full; mountain alert ignored")
+                    drain()
+                }
+            } else if (active) ReaderState.suppressed("Duplicate, stale or unavailable mountain alert ignored")
         }
         ReaderState.cancelNotification = { key ->
             pending.removeAll { it.key == key }
@@ -168,6 +195,7 @@ class ReaderService : Service() {
     private fun enableReader() {
         ReaderState.enabledAt = System.currentTimeMillis()
         fresh.clear()
+        freshMountain.clear()
         ReaderState.realEnabled = true
         ReaderState.status = "Announcements on - ${ReaderState.mode.name}"
     }
@@ -203,6 +231,7 @@ class ReaderService : Service() {
     private fun begin(item: Item) {
         startup = item.welcome
         currentKey = item.key
+        currentLift = item.lift
         ReaderState.busy = true
         ReaderState.status = "Preparing local speech"
         val token = ++generation
@@ -380,6 +409,7 @@ class ReaderService : Service() {
     private fun clearUtterance() {
         generation++
         currentKey = null
+        currentLift = null
         h.removeCallbacks(tick)
         track?.let {
             runCatching { it.setVolume(0f); it.pause(); it.flush(); it.removeOnRoutingChangedListener(routeChange) }
@@ -403,6 +433,7 @@ class ReaderService : Service() {
         clearUtterance()
         pending.clear()
         fresh.clear()
+        freshMountain.clear()
         ReaderState.queueDepth = 0
         ReaderState.armed = false
         ReaderState.deviceId = null
@@ -410,6 +441,7 @@ class ReaderService : Service() {
         ReaderState.realEnabled = false
         ReaderState.enabledAt = Long.MAX_VALUE
         ReaderState.receiveMessage = null
+        ReaderState.receiveMountain = null
         ReaderState.cancelNotification = null
         ReaderState.policyChanged = null
         ReaderState.changeMode = null

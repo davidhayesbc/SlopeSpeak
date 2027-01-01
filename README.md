@@ -2,14 +2,14 @@
 
 A proposed Android notification-to-speech app for selected messages and mountain updates, designed for headphones and pocket-first use.
 
-**Status: M1 app-default and tagged-conversation reader preview.** Manual mode and exact conversation rules, offline speech, user-armed foreground sessions, one-tap ride start with headset route verification, and notification diagnostics. Physical validation is still needed. See [M1 reader test](docs/M1_READER_TEST.md).
+**Status: M2 opt-in mountain notification preview.** Manual mode and exact conversation rules, offline speech, user-armed foreground sessions, one-tap ride start with headset route verification, and notification diagnostics. Physical validation is still needed. See [M1 reader test](docs/M1_READER_TEST.md).
 
 ## What it will do
 
 - Speak selected WhatsApp, Messenger and SMS/RCS notifications without opening the phone.
 - Filter by source, conversation, sender, keywords and context. Manual Work/Leisure mode keeps selected work conversations quiet off shift.
 - Use a chosen Bluetooth audio device; fail silent when the output cannot be verified.
-- Read optional mountain operations and selected lift changes from supported push notifications.
+- Opt in to recognized Whistler operations, alpine-zone and selected lift notifications from My Epic/Peak Live. Real push formats still need phone testing. See [M2 mountain alert test guide](docs/M2_MOUNTAIN_TEST.md).
 - Run the core reader locally with offline speech, no backend, login, ads, tracking or stored message history.
 
 ## Builds

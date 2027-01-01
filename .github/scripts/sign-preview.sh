@@ -30,9 +30,9 @@ rm -f dist/*.idsig
 printf '%s\n' "$RELEASE_TAG" > dist/TAG.txt
 printf 'Version: %s\nBuild: %s\nCommit: %s\nCertificate SHA-256: %s\n' "$SLOPESPEAK_VERSION_NAME" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$cert" > dist/BUILD_INFO.txt
 cat > dist/RELEASE_NOTES.md <<EOF
-SlopeSpeak $RELEASE_TAG — M1 reader preview.
+SlopeSpeak $RELEASE_TAG - M2 mountain notification preview.
 
-Selected-conversation rules for supported messaging apps, explicit Work/Leisure mode, a foreground session that begins in synthetic-only mode, locked notification listener-to-speech test, explicit confirmation before actual messages, adjustable speech gain, and route-aware streaming. No mountain feeds, Internet permission or message files. See docs/M1_READER_TEST.md for device testing. Real notification behavior is not validated on physical hardware.
+Start ride verifies the selected headset with a harmless ready phrase, then enables fresh announcements. No separate test session or confirmation. Rules > Apps/Chats/Tags supports messaging defaults and Work/Leisure restrictions. Rules > Mountain alerts enables opt-in My Epic/Peak Live sources, selected Whistler alpine lifts/statuses and operations categories. Only recognized notification shapes are read; Android per-lift push availability and actual formats still need phone validation. Home > Voice chooses an offline English voice; speech gain defaults to 120% (10-150%), with peak limiting and Android-managed music ducking. Diagnostics copies non-sensitive counters. No direct feeds, Internet permission or persistent message/audio files. See [M2 mountain test guide](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/M2_MOUNTAIN_TEST.md) and [M1 reader test guide](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/M1_READER_TEST.md). Real notifications require Android 36+.
 
-Built and tested in Android CI; release certificate and APK SHA-256 verified. The install-and-launch check runs on an emulator. Actual Pixel/Chips hardware is not tested. Future previews signed with the same certificate can update in place.
+Built and tested in Android CI; release certificate and APK SHA-256 verified. The install-and-launch check runs on an emulator. Physical Pixel/Chips testing of this build remains pending. Future previews signed with the same certificate can update in place.
 EOF

@@ -66,6 +66,22 @@ class ShellUiTest {
         rule.onNodeWithText("Tags", substring = false).performClick()
         rule.onNodeWithText("Only in Work mode").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Never announces").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Mountain alerts", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("My Epic", substring = false).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("Off  ▾").assertCountEquals(2)
+        rule.onAllNodesWithText("Off  ▾")[0].performScrollTo().performClick()
+        rule.onNodeWithText("Work only", substring = false).performClick()
+        rule.onNodeWithText("Work only  ▾").performScrollTo().assertIsDisplayed()
+        rule.runOnIdle { org.junit.Assert.assertEquals(RuleMode.Work, RuleStore.mountain.modes[MountainSource.Epic]) }
+        rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("Work only  ▾").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Clear all", substring = false).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.mountain.lifts.isEmpty()) }
+        rule.onNodeWithText("Select all", substring = false).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(AlpineLift.entries.toSet(), RuleStore.mountain.lifts) }
+        rule.onNodeWithText("Work only  ▾").performScrollTo().performClick()
+        rule.onNodeWithText("Off", substring = false).performClick()
+        rule.onAllNodesWithText("Off  ▾").assertCountEquals(2)
         rule.onNodeWithText("Diagnostics", substring = false).performClick()
         rule.onNodeWithText("Copy diagnostics").assertIsDisplayed()
         rule.onNodeWithText("Notification access").performScrollTo().assertIsDisplayed()
