@@ -15,6 +15,8 @@ object RuleStore {
         private set
     var tags by mutableStateOf(ConversationTag.entries.associateWith(::defaultTagPolicy))
         private set
+    var mountain by mutableStateOf(MountainPolicy())
+        private set
     var valid by mutableStateOf(true)
         private set
     private var loaded = false
@@ -41,6 +43,7 @@ object RuleStore {
                     AppPolicy(it.getBoolean("enabled"), ReadStyle.valueOf(it.getString("style")))
                 } ?: AppPolicy()
             }
+            mountain = readMountain(JSONObject(prefs.getString("mountain", "{}") ?: "{}"))
             val tagData = JSONObject(prefs.getString("tags", "{}") ?: "{}")
             tags = ConversationTag.entries.associateWith { tag ->
                 (if (tagData.has(tag.name)) tagData.getJSONObject(tag.name) else null)?.let {
@@ -82,6 +85,40 @@ object RuleStore {
         tags = tags + (tag to policy)
         persist(context)
     }
+    fun updateMountain(context: Context, policy: MountainPolicy) {
+        load(context)
+        if (!valid) return
+        mountain = policy
+        persist(context)
+    }
+    private fun readMountain(row: JSONObject): MountainPolicy {
+        val defaults = MountainPolicy()
+        val modes = row.optJSONObject("modes")
+        fun <T : Enum<T>> readSet(name: String, values: List<T>, fallback: Set<T>): Set<T> {
+            if (!row.has(name)) return fallback
+            val entries = row.getJSONArray(name)
+            return (0 until entries.length()).map { i ->
+                values.first { it.name == entries.getString(i) }
+            }.toSet()
+        }
+        return MountainPolicy(
+            MountainSource.entries.associateWith { source ->
+                modes?.takeIf { it.has(source.name) }?.let { RuleMode.valueOf(it.getString(source.name)) }
+                    ?: RuleMode.Off
+            },
+            readSet("lifts", AlpineLift.entries, defaults.lifts),
+            readSet("statuses", LiftStatus.entries, defaults.statuses),
+            readSet("operations", OperationsKind.entries, defaults.operations)
+        )
+    }
+    private fun mountainJson(): JSONObject {
+        val modes = JSONObject()
+        mountain.modes.forEach { (source, mode) -> modes.put(source.name, mode.name) }
+        return JSONObject().put("modes", modes)
+            .put("lifts", JSONArray(mountain.lifts.map { it.name }))
+            .put("statuses", JSONArray(mountain.statuses.map { it.name }))
+            .put("operations", JSONArray(mountain.operations.map { it.name }))
+    }
     private fun persist(context: Context) {
         // Invalidate already prepared speech before any new policy takes effect.
         ReaderState.policyChanged?.invoke()
@@ -105,7 +142,7 @@ object RuleStore {
         val saved = runCatching {
             context.getSharedPreferences("reader_rules", Context.MODE_PRIVATE).edit()
                 .putString("rules", data.toString()).putString("apps", sourceData.toString())
-                .putString("tags", tagData.toString()).commit()
+                .putString("tags", tagData.toString()).putString("mountain", mountainJson().toString()).commit()
         }.getOrDefault(false)
         if (!saved) {
             valid = false

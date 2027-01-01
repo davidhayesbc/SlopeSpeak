@@ -18,6 +18,8 @@ object ReaderState {
     var skipped by mutableStateOf(0)
     var unidentified by mutableStateOf(0)
     var received by mutableStateOf(0)
+    var mountainReceived by mutableStateOf(0)
+    var mountainQueued by mutableStateOf(0)
     var lastDecision by mutableStateOf("No message received yet")
     var reasons by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
@@ -27,6 +29,7 @@ object ReaderState {
     var recent by mutableStateOf<List<Candidate>>(emptyList())
         private set
     var receiveMessage: ((ConversationKey, Long, String, String) -> Unit)? = null
+    var receiveMountain: ((MountainAlert, Long, String) -> Unit)? = null
     var cancelNotification: ((String) -> Unit)? = null
     var policyChanged: (() -> Unit)? = null
     var stop: ((String) -> Unit)? = null

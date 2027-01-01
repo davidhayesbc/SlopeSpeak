@@ -25,7 +25,10 @@ fun RuleEditor(notificationAccess: Boolean) {
                 label = { Text(name) }, modifier = Modifier.weight(1f))
         }
     }
+    FilterChip(selected = section == "Mountain", onClick = { section = "Mountain" },
+        label = { Text("Mountain alerts") }, modifier = Modifier.fillMaxWidth())
     when (section) {
+        "Mountain" -> MountainEditor()
         "Apps" -> {
             Text("App defaults", style = MaterialTheme.typography.titleLarge)
             Text("Brief alerts announce the app only. Ignore stops every rule for that app.")
@@ -127,7 +130,7 @@ fun RuleEditor(notificationAccess: Boolean) {
 }
 
 @Composable
-private fun Choice(label: String, options: List<String>, select: (String) -> Unit) {
+internal fun Choice(label: String, options: List<String>, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {

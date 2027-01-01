@@ -228,6 +228,8 @@ fun SlopeSpeakShell() {
                             appendLine("Received: ${ReaderState.received}; played: ${ReaderState.announced}; suppressed: ${ReaderState.skipped}; queue: ${ReaderState.queueDepth}; no ID: ${ReaderState.unidentified}")
                             appendLine("Last notification decision: ${ReaderState.lastDecision}")
                             ReaderState.reasons.toSortedMap().forEach { (reason, count) -> appendLine("$reason: $count") }
+                            appendLine("Mountain notifications: ${ReaderState.mountainReceived} received; ${ReaderState.mountainQueued} queued")
+                            MountainSource.entries.forEach { source -> appendLine("${source.label}: ${RuleStore.mountain.modes[source]?.label ?: "Off"}") }
                             MessageSource.entries.forEach { source ->
                                 val policy = RuleStore.apps[source]
                                 appendLine("${source.label}: ${if (policy?.enabled == true) policy.style.label else "Ignore"}")
@@ -271,6 +273,7 @@ fun SlopeSpeakShell() {
                     StatusCard("Last test", ProbeState.result)
                     StatusCard("Reader session", ReaderState.status)
                     StatusCard("Supported app notifications received", ReaderState.received.toString())
+                    StatusCard("Mountain notifications", "${ReaderState.mountainReceived} received · ${ReaderState.mountainQueued} queued")
                     StatusCard("Last notification decision", ReaderState.lastDecision)
                     StatusCard("Queue", "${ReaderState.queueDepth} waiting")
                     StatusCard("Announcements", "${ReaderState.announced} played · ${ReaderState.skipped} suppressed")

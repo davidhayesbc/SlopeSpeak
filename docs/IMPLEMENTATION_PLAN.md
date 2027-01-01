@@ -1,6 +1,6 @@
 # SlopeSpeak: implementation plan
 
-Status: M1 app-default and conversation-tag reader preview implementation; see [M1 test checklist](M1_READER_TEST.md). M0 headset and ducking confirmed on the Pixel; locked-event integration and per-app adapters require physical validation. Android-first; Pixel 10/11 and Bluetooth ski-helmet speakers are the initial hardware validation targets. The goal is a general-purpose notification reader, not an official resort application.
+Status: M2 notification-based mountain preview implementation; see [M2 test checklist](M2_MOUNTAIN_TEST.md) and [M1 test checklist](M1_READER_TEST.md). M0 headset and ducking confirmed on the Pixel; locked-event integration and per-app adapters require physical validation. Android-first; Pixel 10/11 and Bluetooth ski-helmet speakers are the initial hardware validation targets. The goal is a general-purpose notification reader, not an official resort application.
 
 ## 1. Product outcomes and scope
 
@@ -29,7 +29,7 @@ Non-goals: reading a messenger's message database, registering a WhatsApp Busine
 
 - Top: large Start ride / Stop ride control; clear active mode (Leisure or Work); selected audio device, connected/routed state and reason if not speaking.
 - Primary actions: test sound, pause/resume, change mode. Add a system Quick Settings toggle for arming and a second optional mode tile; active state visible. Use accessible labels, large touch targets and high contrast.
-- Rules screen: Apps (Ignore, Brief alert, Sender only, Short message); Chats (recent eligible conversations and saved overrides); Tags (shared Work-only, Important and Muted policies). Work and Important can inherit app speech or use a shared explicit style; Important has a shared mode. Muted always denies. Legacy custom overrides retain their mode and style. A separate mountain section exposes source/category/lift filters.
+- Rules screen: Apps (Ignore, Brief alert, Sender only, Short message); Chats (recent eligible conversations and saved overrides); Tags (shared Work-only, Important and Muted policies). Work and Important can inherit app speech or use a shared explicit style; Important has a shared mode. Muted always denies. Legacy custom overrides retain their mode and style. A separate Mountain alerts section exposes opt-in per-source modes, categories, lift state and lift selection. Current M2 supports conservative Whistler Blackcomb notification shapes from verified My Epic/Peak Live package IDs; Android push delivery is not yet validated.
 - Diagnostics: permission and listener status, audio route, TTS engine/offline voice, last non-sensitive decision/reason, queue depth, duplicate and dropped counts, feed freshness. Copy diagnostics exports fixed non-sensitive reason strings and counts. No notification body, contact metadata or device identifiers in logs or reports. A controlled in-app preview can use synthetic messages.
 - Future settings: local-only export/import of rules, opt-in with preview (personal conversation aliases are private), scheduled mode activation, quiet hours and optional media behavior. The initial UI is deliberately small; no mandatory account screen.
 
