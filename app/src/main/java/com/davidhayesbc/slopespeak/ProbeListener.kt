@@ -94,6 +94,7 @@ class ProbeListener : NotificationListenerService() {
     }
     /** Mountain notifications are a distinct, opt-in pipeline; no generic message fallback. */
     private fun receiveMountain(sbn: StatusBarNotification, rankingMap: RankingMap?, source: MountainSource) {
+        if (Build.VERSION.SDK_INT < 36) return
         if (!ReaderState.armed || !RuleStore.valid) return
         ReaderState.mountainReceived++
         if (!ReaderState.realEnabled) return ReaderState.suppressed("Ride starting; waiting for headset route")
