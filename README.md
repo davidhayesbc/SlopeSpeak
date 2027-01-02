@@ -9,7 +9,7 @@ A proposed Android notification-to-speech app for selected messages and mountain
 - Speak selected WhatsApp, Messenger and SMS/RCS notifications without opening the phone.
 - Filter by source, conversation, sender, keywords and context. Manual Work/Leisure mode keeps selected work conversations quiet off shift.
 - Use a chosen Bluetooth audio device; fail silent when the output cannot be verified.
-- Opt in to recognized Whistler operations, alpine-zone and selected lift notifications from My Epic/Peak Live. Real push formats still need phone testing. An optional, permission-based WB structured lift feed observes selected changes during active rides; 30-second or 1/2/5/10/15/30/60-minute polling with one-minute default, silent initial snapshot and backoff. See [M2 mountain alert test guide](docs/M2_MOUNTAIN_TEST.md).
+- An optional, permission-based WB structured lift feed observes selected changes during active rides; 30-second or 1/2/5/10/15/30/60-minute polling with one-minute default, silent baseline and backoff. See [M2 mountain alert test guide](docs/M2_MOUNTAIN_TEST.md).
 - Run the core reader locally with offline speech, no backend, login, ads, tracking or stored message history.
 
 ## Builds

@@ -238,11 +238,11 @@ fun SlopeSpeakShell() {
                             }
                             appendLine("Last notification decision: ${ReaderState.lastDecision}")
                             ReaderState.reasons.toSortedMap().forEach { (reason, count) -> appendLine("$reason: $count") }
-                            appendLine("Mountain notifications: ${ReaderState.mountainReceived} received; ${ReaderState.mountainQueued} queued")
+                            appendLine("Lift announcements queued: ${ReaderState.mountainQueued}")
                             val pollAge = if (ReaderState.liftFeedLastSuccess == 0L) "never"
                                 else "${(android.os.SystemClock.elapsedRealtime() - ReaderState.liftFeedLastSuccess).coerceAtLeast(0) / 1000}s ago"
                             appendLine("WB live feed: ${ReaderState.liftFeedStatus}; ${ReaderState.liftFeedPolls} accepted polls; last success $pollAge; ${ReaderState.liftFeedTransitions} selected transitions; interval ${RuleStore.mountain.pollInterval.label}")
-                            MountainSource.entries.forEach { source -> appendLine("${source.label}: ${RuleStore.mountain.modes[source]?.label ?: "Off"}") }
+                            appendLine("WB live lift feed mode: ${RuleStore.mountain.modes[MountainSource.Direct]?.label ?: "Off"}")
                             MessageSource.entries.forEach { source ->
                                 val policy = RuleStore.apps[source]
                                 appendLine("${source.label}: ${if (policy?.enabled == true) policy.style.label else "Ignore"}")
@@ -287,7 +287,7 @@ fun SlopeSpeakShell() {
                     StatusCard("Last test", ProbeState.result)
                     StatusCard("Reader session", ReaderState.status)
                     StatusCard("Messaging app posts", "${ReaderState.received} posts · ${ReaderState.messageEligible} eligible messages")
-                    StatusCard("Mountain notifications", "${ReaderState.mountainReceived} received · ${ReaderState.mountainQueued} queued")
+                    StatusCard("Lift announcements queued", ReaderState.mountainQueued.toString())
                     StatusCard("Last notification decision", ReaderState.lastDecision)
                     StatusCard("Queue", "${ReaderState.queueDepth} waiting")
                     StatusCard("Announcements", "${ReaderState.announced} played · ${ReaderState.skipped} suppressed")

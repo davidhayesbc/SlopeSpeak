@@ -72,33 +72,30 @@ class ShellUiTest {
         rule.onNodeWithText("Only in Work mode").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Never announces").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Mountain alerts", substring = false).performScrollTo().performClick()
-        rule.onNodeWithText("My Epic", substring = false).performScrollTo().assertIsDisplayed()
-        rule.onAllNodesWithText("Off  ▾").assertCountEquals(3)
-        rule.onAllNodesWithText("Off  ▾")[0].performScrollTo().performClick()
-        rule.onNodeWithText("Work only", substring = false).performClick()
-        rule.onNodeWithText("Work only  ▾").performScrollTo().assertIsDisplayed()
-        rule.runOnIdle { org.junit.Assert.assertEquals(RuleMode.Work, RuleStore.mountain.modes[MountainSource.Epic]) }
-        rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("Work only  ▾").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Clear all", substring = false).performScrollTo().performClick()
-        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.mountain.lifts.isEmpty()) }
-        rule.onNodeWithText("Select all", substring = false).performScrollTo().performClick()
-        rule.runOnIdle { org.junit.Assert.assertEquals(AlpineLift.entries.toSet(), RuleStore.mountain.lifts) }
-        rule.onNodeWithText("Work only  ▾").performScrollTo().performClick()
-        rule.onNodeWithText("Off", substring = false).performClick()
-        rule.onAllNodesWithText("Off  ▾").assertCountEquals(3)
+        rule.onNodeWithText("My Epic").assertDoesNotExist()
+        rule.onNodeWithText("Peak Live").assertDoesNotExist()
         rule.onNodeWithText("WB live lift feed").performScrollTo().assertIsDisplayed()
-        rule.onAllNodesWithText("Off  ▾")[2].performScrollTo().performClick()
+        rule.onAllNodesWithText("Off  ▾").assertCountEquals(1)
+        rule.onNodeWithText("Off  ▾").performScrollTo().performClick()
         rule.onNodeWithText("Work only", substring = false).performClick()
         rule.onNodeWithText("1 minute  ▾").performScrollTo().performClick()
         rule.onNodeWithText("60 minutes", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("60 minutes  ▾").performScrollTo().assertIsDisplayed()
         rule.activityRule.scenario.recreate()
         rule.onNodeWithText("60 minutes  ▾").performScrollTo().assertIsDisplayed()
-        rule.runOnIdle { org.junit.Assert.assertEquals(LiftPollInterval.Hour, RuleStore.mountain.pollInterval) }
+        rule.runOnIdle {
+            org.junit.Assert.assertEquals(LiftPollInterval.Hour, RuleStore.mountain.pollInterval)
+            org.junit.Assert.assertEquals(RuleMode.Work, RuleStore.mountain.modes[MountainSource.Direct])
+            org.junit.Assert.assertFalse(RuleStore.mountain.enabled(MountainSource.Epic, Mode.Work))
+            org.junit.Assert.assertFalse(RuleStore.mountain.enabled(MountainSource.PeakLive, Mode.Work))
+        }
+        rule.onNodeWithText("Clear all", substring = false).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.mountain.lifts.isEmpty()) }
+        rule.onNodeWithText("Select all", substring = false).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(AlpineLift.entries.toSet(), RuleStore.mountain.lifts) }
         rule.onNodeWithText("Work only  ▾").performScrollTo().performClick()
         rule.onNodeWithText("Off", substring = false).performClick()
-        rule.onAllNodesWithText("Off  ▾").assertCountEquals(3)
+        rule.onAllNodesWithText("Off  ▾").assertCountEquals(1)
         rule.onNodeWithText("Diagnostics", substring = false).performClick()
         rule.onNodeWithText("Copy diagnostics").assertIsDisplayed()
         rule.onNodeWithText("Notification access").performScrollTo().assertIsDisplayed()

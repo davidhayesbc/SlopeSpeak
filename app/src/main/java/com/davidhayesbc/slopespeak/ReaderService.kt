@@ -132,7 +132,6 @@ class ReaderService : Service() {
         ReaderState.skipped = 0
         ReaderState.unidentified = 0
         ReaderState.received = 0
-        ReaderState.mountainReceived = 0
         ReaderState.mountainQueued = 0
         ReaderState.liftFeedTransitions = 0
         ReaderState.liftFeedPolls = 0

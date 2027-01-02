@@ -3,7 +3,7 @@ package com.davidhayesbc.slopespeak
 import java.security.MessageDigest
 import java.util.Locale
 
-/** Only verified package IDs. Enabling an app does not authorize arbitrary notifications. */
+/** Legacy notification source identities are retained for domain fixtures and saved-data compatibility; the Android listener only uses the direct provider now. */
 enum class MountainSource(val label: String, val pkg: String?) {
     Epic("My Epic", "com.vailresorts.epicmix"),
     PeakLive("Peak Live", "io.gonative.android.eobkdz"),
