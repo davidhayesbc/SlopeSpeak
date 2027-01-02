@@ -100,4 +100,82 @@ class MountainRulesTest {
         gate.clear()
         assertTrue(gate.accept(open, 180, 100, 200))
     }
+
+    @Test fun openingOnlyObservesMutedClosureOrHoldAndAnnouncesReopeningOnce() {
+        val policy = MountainPolicy(modes = mapOf(epic to RuleMode.Both, peak to RuleMode.Both),
+            statuses = setOf(LiftStatus.Open))
+        for (muted in listOf(LiftStatus.Closed, LiftStatus.Hold)) {
+            val gate = FreshMountainAlerts()
+            val open = MountainAlert.Lift(epic, AlpineLift.Glacier, LiftStatus.Open)
+            val close = open.copy(status = muted)
+            val reopen = open.copy(source = peak)
+            val spoken = mutableListOf<MountainAlert>()
+            val superseded = mutableListOf<AlpineLift>()
+            fun dispatch(a: MountainAlert, t: Long): MountainDelivery {
+                // Same observation filter as the listener, followed by the service delivery path.
+                assertTrue(MountainRules.observes(policy, a, Mode.Leisure))
+                return gate.receive(policy, a, Mode.Leisure, t, 100, 1000,
+                    { superseded.add(it) }, { spoken.add(a) })
+            }
+            assertEquals(MountainDelivery.Announce, dispatch(open, 200))
+            assertEquals(MountainDelivery.DuplicateOrStale, dispatch(reopen, 250))
+            assertEquals(MountainDelivery.SilentTransition, dispatch(close, 300))
+            assertEquals(MountainDelivery.DuplicateOrStale, dispatch(close.copy(source = peak), 350))
+            assertEquals(MountainDelivery.Announce, dispatch(reopen, 400))
+            assertEquals(MountainDelivery.DuplicateOrStale, dispatch(open, 450))
+            assertEquals(listOf(open, reopen), spoken)
+            assertEquals(List(3) { AlpineLift.Glacier }, superseded)
+        }
+    }
+
+    @Test fun mutedTransitionInvalidatesOnlyItsLiftAndDoesNotEnqueueSpeech() {
+        val policy = MountainPolicy(modes = mapOf(epic to RuleMode.Both), statuses = setOf(LiftStatus.Open))
+        val gate = FreshMountainAlerts()
+        val open = MountainAlert.Lift(epic, AlpineLift.Glacier, LiftStatus.Open)
+        val unrelated = open.copy(lift = AlpineLift.Peak)
+        val queued = mutableListOf<MountainAlert.Lift>()
+        var playing: AlpineLift? = null
+        fun dispatch(a: MountainAlert.Lift, t: Long) = gate.receive(policy, a, Mode.Leisure, t, 100, 1000,
+            { lift ->
+                queued.removeAll { it.lift == lift }
+                if (playing == lift) playing = null
+            }, { queued.add(a) })
+        assertEquals(MountainDelivery.Announce, dispatch(unrelated, 120))
+        assertEquals(MountainDelivery.Announce, dispatch(open, 140))
+        assertEquals(MountainDelivery.SilentTransition, dispatch(open.copy(status = LiftStatus.Closed), 150))
+        assertEquals(listOf(unrelated), queued)
+        assertEquals(MountainDelivery.Announce, dispatch(open, 160))
+        playing = queued.removeAt(1).lift
+        assertEquals(AlpineLift.Glacier, playing)
+        assertEquals(MountainDelivery.SilentTransition, dispatch(open.copy(status = LiftStatus.Hold), 170))
+        assertNull(playing)
+        assertEquals(listOf(unrelated), queued)
+        assertEquals(MountainDelivery.Announce, dispatch(open, 180))
+        assertEquals(listOf(unrelated, open), queued)
+    }
+
+    @Test fun filteredOrStaleStatesCannotResetDeduplicationOrInvalidateSpeech() {
+        val policy = MountainPolicy(modes = mapOf(epic to RuleMode.Leisure),
+            lifts = setOf(AlpineLift.Glacier), statuses = setOf(LiftStatus.Open), operations = emptySet())
+        val gate = FreshMountainAlerts()
+        val open = MountainAlert.Lift(epic, AlpineLift.Glacier, LiftStatus.Open)
+        val close = open.copy(status = LiftStatus.Closed)
+        var invalidations = 0
+        var announcements = 0
+        fun dispatch(a: MountainAlert, t: Long, mode: Mode = Mode.Leisure, now: Long = 1000) =
+            gate.receive(policy, a, mode, t, 100, now, { invalidations++ }, { announcements++ })
+        assertEquals(MountainDelivery.Announce, dispatch(open, 300))
+        assertEquals(MountainDelivery.Filtered, dispatch(close.copy(source = peak), 350))
+        assertEquals(MountainDelivery.Filtered, dispatch(close, 360, Mode.Work))
+        assertEquals(MountainDelivery.Filtered, dispatch(close.copy(lift = AlpineLift.Peak), 370))
+        assertEquals(MountainDelivery.Filtered, dispatch(
+            MountainAlert.Operations(epic, OperationsKind.Operations, "Wind increasing."), 380))
+        assertEquals(MountainDelivery.DuplicateOrStale, dispatch(close, 290))
+        assertEquals(MountainDelivery.DuplicateOrStale, dispatch(close, 400, now = 31_000))
+        assertEquals(MountainDelivery.DuplicateOrStale, dispatch(close, 1100))
+        assertEquals(MountainDelivery.DuplicateOrStale, dispatch(close, 100))
+        assertEquals(MountainDelivery.DuplicateOrStale, dispatch(open, 500))
+        assertEquals(1, invalidations)
+        assertEquals(1, announcements)
+    }
 }
