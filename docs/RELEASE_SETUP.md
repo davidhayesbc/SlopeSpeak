@@ -1,9 +1,9 @@
 # Build and release
 
 - GitHub Actions: [Android CI and preview release](https://github.com/davidhayesbc/SlopeSpeak/actions/workflows/android.yml).
-- [Releases](https://github.com/davidhayesbc/SlopeSpeak/releases) will contain a versioned signed APK, checksum and build metadata after a successful dispatch.
-- PR and main push run JVM tests, lint, packaging and offline emulator UI tests. A temporary debug APK is a CI artifact only, not a drop-in upgrade to a persistently signed preview.
-- A manual workflow dispatch from main with publish=true tests the exact commit, signs, verifies package/version/certificate, installs and launches the signed APK on a disposable emulator, then publishes a prerelease. There is no publication on PRs. The signing job fails closed without a persistent key and expected certificate. No release is silently overwritten.
+- [Releases](https://github.com/davidhayesbc/SlopeSpeak/releases) will contain a versioned signed APK, checksum and build metadata after a successful main-branch build.
+- PRs and main pushes run JVM tests, lint, packaging and offline emulator UI tests. Gradle dependencies and wrapper distributions are cached. A temporary debug APK is a CI artifact only, not a drop-in upgrade to a persistently signed preview.
+- A successful main push automatically signs the same build that passed tests, verifies package/version/certificate, installs and launches the signed APK on a disposable emulator, then publishes a prerelease. One workflow run performs verification and publication, rather than rebuilding the same commit in a second run. PRs never sign or publish. Older superseded PR runs are canceled; main runs are serialized. A manual dispatch defaults to verification only; use publish=true on trusted main solely when intentionally requesting a replacement release run, not after every successful push. The signing job fails closed without a persistent key and expected certificate. No release is silently overwritten.
 
 ## Configure a dedicated preview keystore once
 
@@ -27,8 +27,8 @@ Example PowerShell (after generating the key in a private directory and authenti
     keytool -list -v -keystore .\slopespeak-preview.p12 -alias slopespeak-preview
     gh variable set SLOPESPEAK_CERT_SHA256 --body <certificate-fingerprint> --repo davidhayesbc/SlopeSpeak
 
-Replace the fingerprint placeholder with the real public fingerprint, not a key or password. Confirm secret names and variable exist, not their values. Then run the Actions workflow on main with publish enabled. The release signer selects the sole private key in the PKCS12 container without assuming its provider-specific alias; the expected certificate fingerprint must match. Signing uses secrets only in the signing step; the private key stays out of the release assets; no fallback to an ephemeral/debug key.
+Replace the fingerprint placeholder with the real public fingerprint, not a key or password. Confirm secret names and variable exist, not their values. Then the next main push automatically publishes after all checks pass. To validate setup without a new push, explicitly dispatch the Actions workflow on main with publish enabled. The release signer selects the sole private key in the PKCS12 container without assuming its provider-specific alias; the expected certificate fingerprint must match. Signing uses secrets only in the signing step; the private key stays out of the release assets; no fallback to an ephemeral/debug key.
 
 ## Version convention
 
-version.properties defines the base semantic version. The Android workflow run number gives a monotonically increasing versionCode and preview counter (shared workflow for CI and publish). Example versionName 0.1.0-preview.7+abcdef0; release tag v0.1.0-preview.7; APK SlopeSpeak-v0.1.0-preview.7.apk. Never reset the workflow sequence or signing identity for existing installs. Future milestones must verify upgrades preserve settings; shell has no persisted user data yet.
+version.properties defines the base semantic version. The Android workflow run number gives a monotonically increasing versionCode and preview counter (shared workflow for CI and publish). Example versionName 0.1.0-preview.7+abcdef0; release tag v0.1.0-preview.7; APK SlopeSpeak-v0.1.0-preview.7.apk. Never reset the workflow sequence or signing identity for existing installs. Future milestones must verify upgrades preserve settings and local user data.
