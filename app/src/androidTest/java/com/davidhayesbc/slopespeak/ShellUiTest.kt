@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
@@ -42,6 +44,13 @@ class ShellUiTest {
         rule.onNodeWithText("Done", substring = false).performClick()
         rule.onNodeWithText("Rules", substring = false).performClick()
         rule.onNodeWithText("WhatsApp").performScrollTo().assertIsDisplayed()
+        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
+        rule.onNodeWithContentDescription("Announce group name for WhatsApp", substring = false).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertFalse(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
+        rule.activityRule.scenario.recreate()
+        rule.runOnIdle { org.junit.Assert.assertFalse(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
+        rule.onNodeWithContentDescription("Announce group name for WhatsApp", substring = false).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
         rule.onAllNodesWithText("Brief alert  ▾").assertCountEquals(4)
         rule.onAllNodesWithText("Brief alert  ▾")[0].performScrollTo().performClick()
         rule.onNodeWithText("Ignore", substring = false).performClick()
@@ -52,14 +61,21 @@ class ShellUiTest {
         rule.onNodeWithText("No conversations yet.", substring = true).performScrollTo().assertIsDisplayed()
         rule.runOnIdle {
             ReaderState.realEnabled = true
-            ReaderState.observe(Candidate(ConversationKey(MessageSource.WhatsApp, "shortcut:synthetic-ui"), "Example group"))
+            ReaderState.observe(Candidate(ConversationKey(MessageSource.WhatsApp, "shortcut:synthetic-ui"), "Example group", isGroup = true))
+            ReaderState.observe(Candidate(ConversationKey(MessageSource.WhatsApp, "shortcut:synthetic-person"), "Example person"))
             ReaderState.realEnabled = false
         }
+        rule.onNodeWithContentDescription("Find group or chat").performScrollTo().performTextInput("no-match")
+        rule.onNodeWithText("No matching chats.").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Find group or chat").performTextClearance()
+        rule.onNodeWithText("Groups only").performScrollTo().performClick()
+        rule.onNodeWithText("Example person").assertDoesNotExist()
         rule.onNodeWithText("Example group").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("App default  ▾").performScrollTo().performClick()
         rule.onNodeWithText("Work", substring = false).performClick()
         rule.onNodeWithText("Work  ▾").performScrollTo().assertIsDisplayed()
         rule.activityRule.scenario.recreate()
+        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.rules.single { it.key.id == "shortcut:synthetic-ui" }.isGroup) }
         rule.onNodeWithText("Work  ▾").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Work  ▾").performClick()
         rule.onNodeWithText("Muted", substring = false).performClick()

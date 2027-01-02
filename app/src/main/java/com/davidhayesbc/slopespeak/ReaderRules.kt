@@ -17,12 +17,15 @@ data class ConversationKey(val source: MessageSource, val id: String)
 data class ConversationRule(
     val key: ConversationKey, val alias: String,
     val mode: RuleMode = RuleMode.Off, val style: ReadStyle = ReadStyle.Brief,
-    val tag: ConversationTag? = null
+    val tag: ConversationTag? = null, val isGroup: Boolean = false
 )
 
 enum class ConversationTag(val label: String) { Work("Work"), Important("Important"), Muted("Muted") }
 
-data class AppPolicy(val enabled: Boolean = true, val style: ReadStyle = ReadStyle.Brief)
+data class AppPolicy(val enabled: Boolean = true, val style: ReadStyle = ReadStyle.Brief,
+    val announceGroup: Boolean = false)
+fun defaultAppPolicy(source: MessageSource) = AppPolicy(announceGroup =
+    source == MessageSource.WhatsApp || source == MessageSource.WhatsAppBusiness)
 data class TagPolicy(val mode: RuleMode, val style: ReadStyle? = null)
 
 fun defaultTagPolicy(tag: ConversationTag): TagPolicy = when (tag) {
@@ -92,15 +95,21 @@ object ReaderRules {
         it.isNotBlank() && !placeholder.matches(it) && !secret.containsMatchIn(it)
     }?.take(80)
     /** No numeric codes, links, placeholders or missing content; never reconstruct hidden text. */
-    fun phrase(rule: ConversationRule, sender: String?, body: String?): String? {
+    fun phrase(rule: ConversationRule, sender: String?, body: String?, groupTitle: String? = null,
+        announceGroup: Boolean = false): String? {
         val text = safe(body ?: return null)
         val person = safe(sender ?: return null)
         if (text.isBlank() || person.isBlank() || placeholder.matches(text) ||
             secret.containsMatchIn(text) || secret.containsMatchIn(person)) return null
+        // Caller supplies group context only for an explicitly titled, stable group conversation.
+        // Brief alert stays app-only, and hidden/unsafe group names are omitted.
+        val group = if (announceGroup) safeAlias(groupTitle)?.take(30)?.takeUnless { it.equals(person, true) } else null
         return when (rule.style) {
             ReadStyle.Brief -> "${rule.key.source.label}: new message"
-            ReadStyle.Sender -> "${rule.key.source.label}: ${person.take(35)}"
-            ReadStyle.Message -> "${person.take(25)}: ${text.take(78)}"
+            ReadStyle.Sender -> if (group == null) "${rule.key.source.label}: ${person.take(35)}"
+                else "${rule.key.source.label}, $group: ${person.take(25)}"
+            ReadStyle.Message -> if (group == null) "${person.take(25)}: ${text.take(78)}"
+                else "$group, ${person.take(25)}: ${text.take((76 - group.length).coerceAtLeast(40))}"
         }
     }
 }

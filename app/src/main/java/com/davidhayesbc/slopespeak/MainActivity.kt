@@ -245,7 +245,7 @@ fun SlopeSpeakShell() {
                             appendLine("WB live lift feed mode: ${RuleStore.mountain.modes[MountainSource.Direct]?.label ?: "Off"}")
                             MessageSource.entries.forEach { source ->
                                 val policy = RuleStore.apps[source]
-                                appendLine("${source.label}: ${if (policy?.enabled == true) policy.style.label else "Ignore"}")
+                                appendLine("${source.label}: ${if (policy?.enabled == true) policy.style.label else "Ignore"}; announce group: ${policy?.announceGroup == true}")
                             }
                         }
                         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)

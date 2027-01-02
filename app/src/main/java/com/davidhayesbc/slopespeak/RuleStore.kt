@@ -11,7 +11,7 @@ import org.json.JSONObject
 object RuleStore {
     var rules by mutableStateOf<List<ConversationRule>>(emptyList())
         private set
-    var apps by mutableStateOf(MessageSource.entries.associateWith { AppPolicy() })
+    var apps by mutableStateOf(MessageSource.entries.associateWith(::defaultAppPolicy))
         private set
     var tags by mutableStateOf(ConversationTag.entries.associateWith(::defaultTagPolicy))
         private set
@@ -34,14 +34,15 @@ object RuleStore {
                 ConversationRule(ConversationKey(MessageSource.valueOf(row.getString("source")), id),
                     row.getString("alias").take(80),
                     RuleMode.valueOf(row.getString("mode")), ReadStyle.valueOf(row.getString("style")),
-                    if (row.has("tag")) ConversationTag.valueOf(row.getString("tag")) else null)
+                    if (row.has("tag")) ConversationTag.valueOf(row.getString("tag")) else null, row.optBoolean("isGroup", false))
             }
             require(rules.distinctBy { it.key }.size == rules.size)
             val sourceData = JSONObject(prefs.getString("apps", "{}") ?: "{}")
             apps = MessageSource.entries.associateWith { source ->
                 (if (sourceData.has(source.name)) sourceData.getJSONObject(source.name) else null)?.let {
-                    AppPolicy(it.getBoolean("enabled"), ReadStyle.valueOf(it.getString("style")))
-                } ?: AppPolicy()
+                    AppPolicy(it.getBoolean("enabled"), ReadStyle.valueOf(it.getString("style")),
+                        it.optBoolean("announceGroup", defaultAppPolicy(source).announceGroup))
+                } ?: defaultAppPolicy(source)
             }
             mountain = readMountain(JSONObject(prefs.getString("mountain", "{}") ?: "{}"))
             val tagData = JSONObject(prefs.getString("tags", "{}") ?: "{}")
@@ -126,13 +127,13 @@ object RuleStore {
         val data = JSONArray()
         rules.forEach {
             val row = JSONObject().put("source", it.key.source.name).put("id", it.key.id)
-                .put("alias", it.alias).put("mode", it.mode.name).put("style", it.style.name)
+                .put("alias", it.alias).put("mode", it.mode.name).put("style", it.style.name).put("isGroup", it.isGroup)
             it.tag?.let { tag -> row.put("tag", tag.name) }
             data.put(row)
         }
         val sourceData = JSONObject()
         apps.forEach { (source, policy) ->
-            sourceData.put(source.name, JSONObject().put("enabled", policy.enabled).put("style", policy.style.name))
+            sourceData.put(source.name, JSONObject().put("enabled", policy.enabled).put("style", policy.style.name).put("announceGroup", policy.announceGroup))
         }
         val tagData = JSONObject()
         tags.forEach { (tag, policy) ->

@@ -77,14 +77,18 @@ class ProbeListener : NotificationListenerService() {
         if (person.key != null && person.key == style.user.key ||
             person.name?.toString() == style.user.name?.toString())
             return ReaderState.suppressed("Own message ignored", source)
-        val phrase = ReaderRules.phrase(rule, person.name?.toString(), message.text?.toString())
+        val groupTitle = if (stable != null && style.isGroupConversation)
+            ReaderRules.safeAlias(style.conversationTitle?.toString()) else null
+        val phrase = ReaderRules.phrase(rule, person.name?.toString(), message.text?.toString(),
+            groupTitle = groupTitle, announceGroup = app.announceGroup)
             ?: return ReaderState.suppressed("Sensitive or unavailable text ignored", source)
         // Only a fresh eligible message may contribute a title; never retain the body.
         val now = System.currentTimeMillis()
         if (message.timestamp > now || now - message.timestamp > 30_000L)
             return ReaderState.suppressed("Message timestamp not fresh", source)
-        if (stable != null) ReaderRules.safeAlias(style.conversationTitle?.toString() ?: person.name?.toString())?.let {
-            ReaderState.observe(Candidate(key, it))
+        if (stable != null) {
+            val alias = if (style.isGroupConversation) groupTitle else ReaderRules.safeAlias(person.name?.toString())
+            alias?.let { ReaderState.observe(Candidate(key, it, isGroup = style.isGroupConversation)) }
         }
         ReaderState.messageEligible++
         ReaderState.receiveMessage?.invoke(key, message.timestamp, phrase, sbn.key)
