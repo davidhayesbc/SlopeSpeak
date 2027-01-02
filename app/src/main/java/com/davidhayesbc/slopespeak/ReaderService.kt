@@ -51,6 +51,9 @@ class ReaderService : Service() {
                 ReaderState.liftFeedTransitions++
                 ReaderState.receiveMountain?.invoke(alert, observedAt, "wb-direct:${alert.lift.name}")
             }
+        }, onSnapshot = {
+            ReaderState.liftFeedPolls++
+            ReaderState.liftFeedLastSuccess = SystemClock.elapsedRealtime()
         })
     private fun directFeedAllowed() = active && ReaderState.realEnabled && allowed() && connected() &&
         RuleStore.mountain.enabled(MountainSource.Direct, ReaderState.mode) && RuleStore.mountain.lifts.isNotEmpty()
@@ -131,6 +134,8 @@ class ReaderService : Service() {
         ReaderState.mountainReceived = 0
         ReaderState.mountainQueued = 0
         ReaderState.liftFeedTransitions = 0
+        ReaderState.liftFeedPolls = 0
+        ReaderState.liftFeedLastSuccess = 0L
         ReaderState.resetReasons()
         ReaderState.lastDecision = "Waiting for a new message"
         ReaderState.status = "Connecting to headset"

@@ -10,7 +10,8 @@ internal class LiftFeedPoller(
     private val provider: LiftFeedProvider,
     private val canPoll: () -> Boolean,
     private val updateStatus: (String) -> Unit,
-    private val onTransitions: (List<MountainAlert.Lift>, Long) -> Unit
+    private val onTransitions: (List<MountainAlert.Lift>, Long) -> Unit,
+    private val onSnapshot: () -> Unit = {}
 ) {
     private val executor = Executors.newSingleThreadExecutor()
     private var generation = 0
@@ -48,6 +49,7 @@ internal class LiftFeedPoller(
                     } else {
                         failures = 0
                         updateStatus("Live: ${snapshot.states.size} alpine lifts; every ${interval.label}")
+                        onSnapshot()
                         onTransitions(changes, now)
                         if (running && token == generation && canPoll()) schedule(interval.delayMs(0))
                     }

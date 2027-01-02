@@ -1,0 +1,26 @@
+package com.davidhayesbc.slopespeak
+
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+
+class MessagePostAndroidTest {
+    @Test fun uncategorisedChatStillRequiresRealMessagingStyle() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val self = Person.Builder().setName("Self").setKey("synthetic-self").build()
+        val sender = Person.Builder().setName("Example sender").setKey("synthetic-sender").build()
+        val style = NotificationCompat.MessagingStyle(self)
+            .addMessage("Harmless test message", System.currentTimeMillis(), sender)
+        val chat = NotificationCompat.Builder(context, "synthetic")
+            .setSmallIcon(R.drawable.ic_slopespeak).setStyle(style).build()
+        chat.category = null
+        assertNull(MessagePostGate.reject(chat.category, false, false, false))
+        assertEquals("Harmless test message", NotificationCompat.MessagingStyle
+            .extractMessagingStyleFromNotification(chat)?.messages?.lastOrNull()?.text?.toString())
+        val plain = NotificationCompat.Builder(context, "synthetic")
+            .setSmallIcon(R.drawable.ic_slopespeak).setContentText("Harmless service notice").build()
+        assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(plain))
+    }
+}
