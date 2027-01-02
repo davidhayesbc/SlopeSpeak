@@ -42,6 +42,19 @@ class ShellUiTest {
         rule.onNodeWithText("Choose offline voice").assertIsDisplayed()
         rule.onNodeWithText("Automatic", substring = false).assertIsDisplayed()
         rule.onNodeWithText("Done", substring = false).performClick()
+        // The CI emulator need not have commercial messaging apps installed.
+        // Exercise the actual metadata-only discovery function with harmless synthetic input.
+        rule.runOnIdle {
+            val context = rule.activity
+            val self = androidx.core.app.Person.Builder().setName("Self").setKey("self").build()
+            val sender = androidx.core.app.Person.Builder().setName("Example").setKey("sender").build()
+            val notification = androidx.core.app.NotificationCompat.Builder(context, "synthetic")
+                .setSmallIcon(R.drawable.ic_slopespeak)
+                .setStyle(androidx.core.app.NotificationCompat.MessagingStyle(self)
+                    .addMessage("Harmless test", System.currentTimeMillis(), sender)).build()
+            MessageSource.entries.forEach { SourceDiscovery.observe(context, it.pkg, notification) }
+            SourceDiscovery.observe(context, "com.example.syntheticmessages", notification)
+        }
         rule.onNodeWithText("Rules", substring = false).performClick()
         rule.onNodeWithText("WhatsApp").performScrollTo().assertIsDisplayed()
         rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
@@ -51,12 +64,31 @@ class ShellUiTest {
         rule.runOnIdle { org.junit.Assert.assertFalse(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
         rule.onNodeWithContentDescription("Announce group name for WhatsApp", substring = false).performScrollTo().performClick()
         rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.apps.getValue(MessageSource.WhatsApp).announceGroup) }
-        rule.onAllNodesWithText("Brief alert  ▾").assertCountEquals(4)
-        rule.onAllNodesWithText("Brief alert  ▾")[0].performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Reading policy for WhatsApp", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Ignore", substring = false).performClick()
-        rule.onNodeWithText("Ignore  ▾").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Ignore  ▾").performClick()
+        rule.runOnIdle { org.junit.Assert.assertFalse(RuleStore.policy(MessageSource.WhatsApp).enabled) }
+        rule.onNodeWithContentDescription("Reading policy for WhatsApp", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Brief alert", substring = false).performClick()
+        val other = requireNotNull(MessageSource.forPackage("com.example.syntheticmessages"))
+        rule.runOnIdle { org.junit.Assert.assertFalse(RuleStore.policy(other).enabled) }
+        rule.onNodeWithContentDescription("Reading policy for com.example.syntheticmessages", substring = false)
+            .performScrollTo().performClick()
+        rule.onNodeWithText("Short message", substring = false).performClick()
+        rule.runOnIdle {
+            org.junit.Assert.assertTrue(RuleStore.policy(other).enabled)
+            org.junit.Assert.assertEquals(ReadStyle.Message, RuleStore.policy(other).style)
+            val saved = rule.activity.getSharedPreferences("reader_rules", android.content.Context.MODE_PRIVATE)
+            val decoded = RuleStore.readApps(org.json.JSONObject(saved.getString("apps", "{}") ?: "{}"))
+            org.junit.Assert.assertEquals(ReadStyle.Message, decoded.getValue(other).style)
+            org.junit.Assert.assertTrue(decoded.getValue(other).enabled)
+            org.junit.Assert.assertTrue(decoded.getValue(MessageSource.WhatsApp).announceGroup)
+        }
+        rule.activityRule.scenario.recreate()
+        rule.runOnIdle { org.junit.Assert.assertTrue(RuleStore.policy(other).enabled) }
+        rule.onNodeWithContentDescription("Reading policy for com.example.syntheticmessages", substring = false)
+            .performScrollTo().performClick()
+        rule.onNodeWithText("Ignore", substring = false).performClick()
+        rule.runOnIdle { org.junit.Assert.assertFalse(RuleStore.policy(other).enabled) }
         rule.onNodeWithText("Chats", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("No conversations yet.", substring = true).performScrollTo().assertIsDisplayed()
         rule.runOnIdle {

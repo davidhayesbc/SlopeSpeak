@@ -1,12 +1,46 @@
 package com.davidhayesbc.slopespeak
 
-enum class MessageSource(val label: String, val pkg: String) {
-    WhatsApp("WhatsApp", "com.whatsapp"),
-    WhatsAppBusiness("WhatsApp Business", "com.whatsapp.w4b"),
-    Messenger("Messenger", "com.facebook.orca"),
-    Messages("SMS / RCS", "com.google.android.apps.messaging");
+/** Source identity is the exact Android package, never a mutable display label. */
+class MessageSource private constructor(val name: String, val label: String, val pkg: String) {
+    override fun equals(other: Any?) = other is MessageSource && pkg == other.pkg
+    override fun hashCode() = pkg.hashCode()
+    override fun toString() = label
+
     companion object {
-        fun fromPackage(pkg: String) = entries.firstOrNull { it.pkg == pkg }
+        val WhatsApp = MessageSource("WhatsApp", "WhatsApp", "com.whatsapp")
+        val WhatsAppBusiness = MessageSource("WhatsAppBusiness", "WhatsApp Business", "com.whatsapp.w4b")
+        val Messenger = MessageSource("Messenger", "Messenger", "com.facebook.orca")
+        val Messages = MessageSource("Messages", "SMS / RCS", "com.google.android.apps.messaging")
+        // These four preserve the previous reader's defaults and persisted IDs.
+        val entries = listOf(WhatsApp, WhatsAppBusiness, Messenger, Messages)
+        private fun known(pkg: String, label: String) = MessageSource(pkg, label, pkg)
+        val catalog = entries + listOf(
+            known("org.thoughtcrime.securesms", "Signal"),
+            known("org.telegram.messenger", "Telegram"),
+            known("org.telegram.messenger.web", "Telegram (direct)"),
+            known("org.thunderdog.challegram", "Telegram X"),
+            known("com.Slack", "Slack"),
+            known("com.microsoft.teams", "Microsoft Teams"),
+            known("com.discord", "Discord"),
+            known("com.google.android.apps.dynamite", "Google Chat"),
+            known("com.instagram.android", "Instagram"),
+            known("com.snap.android", "Snapchat"),
+            known("jp.naver.line.android", "LINE"),
+            known("com.viber.voip", "Viber"),
+            known("com.tencent.mm", "WeChat"),
+            known("ch.threema.app", "Threema"),
+            known("im.vector.app", "Element"),
+            known("io.element.android.x", "Element X"),
+            known("com.samsung.android.messaging", "Samsung Messages")
+        )
+        private val validPackage = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+        fun fromPackage(pkg: String) = catalog.firstOrNull { it.pkg == pkg }
+        fun forPackage(pkg: String, label: String? = null): MessageSource? {
+            if (pkg.length > 255 || !validPackage.matches(pkg)) return null
+            return fromPackage(pkg) ?: MessageSource(pkg, ReaderRules.safeAlias(label) ?: ReaderRules.safeAlias(pkg) ?: "Messaging app", pkg)
+        }
+        fun fromStorage(name: String, label: String? = null): MessageSource? =
+            entries.firstOrNull { it.name == name } ?: forPackage(name, label)
     }
 }
 
@@ -24,7 +58,7 @@ enum class ConversationTag(val label: String) { Work("Work"), Important("Importa
 
 data class AppPolicy(val enabled: Boolean = true, val style: ReadStyle = ReadStyle.Brief,
     val announceGroup: Boolean = false)
-fun defaultAppPolicy(source: MessageSource) = AppPolicy(announceGroup =
+fun defaultAppPolicy(source: MessageSource) = AppPolicy(enabled = source in MessageSource.entries, announceGroup =
     source == MessageSource.WhatsApp || source == MessageSource.WhatsAppBusiness)
 data class TagPolicy(val mode: RuleMode, val style: ReadStyle? = null)
 

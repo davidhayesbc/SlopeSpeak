@@ -31,14 +31,30 @@ class ProbeListener : NotificationListenerService() {
         if (Build.VERSION.SDK_INT < 36) return
 
 
-        val source = MessageSource.fromPackage(sbn.packageName) ?: return
         if (!ReaderState.armed || !RuleStore.valid) return
+        val source = RuleStore.sourceForPackage(sbn.packageName) ?: return
+        val app = RuleStore.policy(source)
+        val n = sbn.notification
+        // Discover only package metadata from fresh, explicit message notifications
+        // on the current profile after the ride's Bluetooth route is established.
+        if (source !in MessageSource.entries && source !in RuleStore.configured) {
+            if (ReaderState.realEnabled && sbn.user == Process.myUserHandle() &&
+                sbn.postTime > ReaderState.enabledAt) {
+                val rank = Ranking()
+                if (rankingMap?.getRanking(sbn.key, rank) == true &&
+                    rank.importance >= NotificationManager.IMPORTANCE_DEFAULT &&
+                    rank.matchesInterruptionFilter() &&
+                    rank.lockscreenVisibilityOverride != Notification.VISIBILITY_SECRET) {
+                    SourceDiscovery.observe(this, sbn.packageName, n)
+                }
+            }
+            // Discovery alone cannot authorize speech or collect a conversation.
+            return
+        }
         ReaderState.recordMessagePost(source)
         if (!ReaderState.realEnabled) return ReaderState.suppressed("Ride starting; waiting for headset route", source)
-        val app = RuleStore.apps[source] ?: return ReaderState.suppressed("App settings unavailable", source)
         if (!app.enabled) return ReaderState.suppressed("App ignored", source)
         if (sbn.user != Process.myUserHandle()) return ReaderState.suppressed("Other profile ignored", source)
-        val n = sbn.notification
         MessagePostGate.reject(n.category, n.visibility == Notification.VISIBILITY_SECRET,
             n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
             n.flags and Notification.FLAG_ONGOING_EVENT != 0)?.let {
@@ -95,7 +111,7 @@ class ProbeListener : NotificationListenerService() {
     }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn != null && ReaderState.realEnabled &&
-            MessageSource.fromPackage(sbn.packageName) != null)
+            RuleStore.sourceForPackage(sbn.packageName)?.let { RuleStore.policy(it).enabled } == true)
             ReaderState.cancelNotification?.invoke(sbn.key)
     }
     companion object { const val PROBE_ID = 7102 }

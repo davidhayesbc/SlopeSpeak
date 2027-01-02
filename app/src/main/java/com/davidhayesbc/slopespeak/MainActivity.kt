@@ -236,6 +236,8 @@ fun SlopeSpeakShell() {
                                     }
                                 }
                             }
+                            val otherPosts = ReaderState.sourcePosts.filterKeys { it !in MessageSource.entries }.values.sum()
+                            appendLine("Other messaging app posts: $otherPosts")
                             appendLine("Last notification decision: ${ReaderState.lastDecision}")
                             ReaderState.reasons.toSortedMap().forEach { (reason, count) -> appendLine("$reason: $count") }
                             appendLine("Lift announcements queued: ${ReaderState.mountainQueued}")
@@ -244,9 +246,10 @@ fun SlopeSpeakShell() {
                             appendLine("WB live feed: ${ReaderState.liftFeedStatus}; ${ReaderState.liftFeedPolls} accepted polls; last success $pollAge; ${ReaderState.liftFeedTransitions} selected transitions; interval ${RuleStore.mountain.pollInterval.label}")
                             appendLine("WB live lift feed mode: ${RuleStore.mountain.modes[MountainSource.Direct]?.label ?: "Off"}")
                             MessageSource.entries.forEach { source ->
-                                val policy = RuleStore.apps[source]
-                                appendLine("${source.label}: ${if (policy?.enabled == true) policy.style.label else "Ignore"}; announce group: ${policy?.announceGroup == true}")
+                                val policy = RuleStore.policy(source)
+                                appendLine("${source.label}: ${if (policy.enabled) policy.style.label else "Ignore"}; announce group: ${policy.announceGroup}")
                             }
+                            appendLine("Additional configured apps: ${RuleStore.configured.count { it !in MessageSource.entries }}; enabled: ${RuleStore.configured.count { it !in MessageSource.entries && RuleStore.policy(it).enabled }}")
                         }
                         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("SlopeSpeak diagnostics", report))
@@ -258,7 +261,7 @@ fun SlopeSpeakShell() {
                         !ProbeState.listenerConnected -> "Granted, waiting for listener"
                         else -> "Granted and connected"
                     })
-                    Text("Android grants broad notification access. During a confirmed session, enabled message apps use your default rules. Recent conversation titles and IDs remain in memory; only your chosen overrides are saved. Message text and audio are not saved.")
+                    Text("Android grants broad notification access. During a confirmed ride, source discovery keeps only an app label and package in memory. Newly detected apps are ignored until you enable them. Recent conversation titles and IDs remain in memory; only your chosen app settings and chat overrides are saved. Message text and audio are not saved.")
                     OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                         modifier = Modifier.fillMaxWidth()) { Text("Open notification access settings") }
                     Button(onClick = {

@@ -13,6 +13,12 @@ object RuleStore {
         private set
     var apps by mutableStateOf(MessageSource.entries.associateWith(::defaultAppPolicy))
         private set
+    var configured by mutableStateOf<Set<MessageSource>>(emptySet())
+        private set
+    fun policy(source: MessageSource) = apps[source] ?: defaultAppPolicy(source)
+    fun sourceForPackage(pkg: String): MessageSource? =
+        apps.keys.firstOrNull { it.pkg == pkg } ?: SourceDiscovery.observed.firstOrNull { it.pkg == pkg }
+            ?: MessageSource.forPackage(pkg)
     var tags by mutableStateOf(ConversationTag.entries.associateWith(::defaultTagPolicy))
         private set
     var mountain by mutableStateOf(MountainPolicy())
@@ -25,25 +31,26 @@ object RuleStore {
         loaded = true
         try {
             val prefs = context.getSharedPreferences("reader_rules", Context.MODE_PRIVATE)
+            val sourceData = JSONObject(prefs.getString("apps", "{}") ?: "{}")
+            val stored = readApps(sourceData)
+            apps = MessageSource.entries.associateWith(::defaultAppPolicy) + stored
+            configured = stored.keys
             val data = JSONArray(prefs.getString("rules", "[]") ?: "[]")
             require(data.length() <= 128)
             rules = (0 until data.length()).map { i ->
                 val row = data.getJSONObject(i)
                 val id = row.getString("id")
                 require(id.isNotBlank() && id.length <= 512)
-                ConversationRule(ConversationKey(MessageSource.valueOf(row.getString("source")), id),
+                val source = requireNotNull(MessageSource.fromStorage(row.getString("source")))
+                val canonical = apps.keys.firstOrNull { it == source } ?: source
+                ConversationRule(ConversationKey(canonical, id),
                     row.getString("alias").take(80),
                     RuleMode.valueOf(row.getString("mode")), ReadStyle.valueOf(row.getString("style")),
                     if (row.has("tag")) ConversationTag.valueOf(row.getString("tag")) else null, row.optBoolean("isGroup", false))
             }
             require(rules.distinctBy { it.key }.size == rules.size)
-            val sourceData = JSONObject(prefs.getString("apps", "{}") ?: "{}")
-            apps = MessageSource.entries.associateWith { source ->
-                (if (sourceData.has(source.name)) sourceData.getJSONObject(source.name) else null)?.let {
-                    AppPolicy(it.getBoolean("enabled"), ReadStyle.valueOf(it.getString("style")),
-                        it.optBoolean("announceGroup", defaultAppPolicy(source).announceGroup))
-                } ?: defaultAppPolicy(source)
-            }
+            configured = configured + rules.map { it.key.source }
+            require(configured.size <= 64)
             mountain = readMountain(JSONObject(prefs.getString("mountain", "{}") ?: "{}"))
             val tagData = JSONObject(prefs.getString("tags", "{}") ?: "{}")
             tags = ConversationTag.entries.associateWith { tag ->
@@ -58,6 +65,21 @@ object RuleStore {
         }
     }
 
+    internal fun readApps(sourceData: JSONObject): Map<MessageSource, AppPolicy> {
+        require(sourceData.length() <= 64)
+        val result = linkedMapOf<MessageSource, AppPolicy>()
+        val keys = sourceData.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            val row = sourceData.getJSONObject(name)
+            val source = requireNotNull(MessageSource.fromStorage(name, row.optString("label", "")))
+            require(source !in result)
+            result[source] = AppPolicy(row.getBoolean("enabled"), ReadStyle.valueOf(row.getString("style")),
+                row.optBoolean("announceGroup", defaultAppPolicy(source).announceGroup))
+        }
+        return result
+    }
+
     fun update(context: Context, rule: ConversationRule) {
         load(context)
         if (!valid) return
@@ -65,6 +87,11 @@ object RuleStore {
             ReaderState.status = "Rule limit reached; remove an override first"
             return
         }
+        if (rule.key.source !in configured && configured.size >= 64) {
+            ReaderState.status = "App limit reached"
+            return
+        }
+        configured = configured + rule.key.source
         rules = rules.filterNot { it.key == rule.key } + rule
         persist(context)
     }
@@ -77,6 +104,11 @@ object RuleStore {
     fun updateApp(context: Context, source: MessageSource, policy: AppPolicy) {
         load(context)
         if (!valid) return
+        if (source !in configured && configured.size >= 64) {
+            ReaderState.status = "App limit reached"
+            return
+        }
+        configured = configured + source
         apps = apps + (source to policy)
         persist(context)
     }
@@ -132,8 +164,13 @@ object RuleStore {
             data.put(row)
         }
         val sourceData = JSONObject()
-        apps.forEach { (source, policy) ->
-            sourceData.put(source.name, JSONObject().put("enabled", policy.enabled).put("style", policy.style.name).put("announceGroup", policy.announceGroup))
+        configured.forEach { source ->
+            val policy = policy(source)
+            val row = JSONObject().put("enabled", policy.enabled).put("style", policy.style.name)
+                .put("announceGroup", policy.announceGroup)
+            // Save a display label only when the user has deliberately configured the app.
+            if (MessageSource.fromPackage(source.pkg) == null) row.put("label", source.label)
+            sourceData.put(source.name, row)
         }
         val tagData = JSONObject()
         tags.forEach { (tag, policy) ->
