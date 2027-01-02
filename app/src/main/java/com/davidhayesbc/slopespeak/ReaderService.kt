@@ -43,6 +43,21 @@ class ReaderService : Service() {
     private var startup = false
     private val fresh = FreshEvents()
     private val freshMountain = FreshMountainAlerts()
+    private val liftPoller = LiftFeedPoller(h, WbLiftFeedProvider(),
+        canPoll = { directFeedAllowed() },
+        updateStatus = { ReaderState.liftFeedStatus = it },
+        onTransitions = { changes, observedAt ->
+            changes.filter { it.lift in RuleStore.mountain.lifts }.forEach { alert ->
+                ReaderState.liftFeedTransitions++
+                ReaderState.receiveMountain?.invoke(alert, observedAt, "wb-direct:${alert.lift.name}")
+            }
+        })
+    private fun directFeedAllowed() = active && ReaderState.realEnabled && allowed() && connected() &&
+        RuleStore.mountain.enabled(MountainSource.Direct, ReaderState.mode) && RuleStore.mountain.lifts.isNotEmpty()
+    private fun refreshDirectFeed() {
+        if (directFeedAllowed()) liftPoller.start(RuleStore.mountain.pollInterval.seconds)
+        else liftPoller.stop()
+    }
     private data class Item(val phrase: String, val at: Long, val welcome: Boolean, val key: String? = null,
         val lift: AlpineLift? = null)
     private var currentKey: String? = null
@@ -115,6 +130,7 @@ class ReaderService : Service() {
         ReaderState.received = 0
         ReaderState.mountainReceived = 0
         ReaderState.mountainQueued = 0
+        ReaderState.liftFeedTransitions = 0
         ReaderState.resetReasons()
         ReaderState.lastDecision = "Waiting for a new message"
         ReaderState.status = "Connecting to headset"
@@ -176,6 +192,7 @@ class ReaderService : Service() {
                 if (ReaderState.busy) clearUtterance()
                 ReaderState.enabledAt = System.currentTimeMillis()
                 ReaderState.status = "Rules saved; waiting for new messages"
+                refreshDirectFeed()
             }
         }
         ReaderState.changeMode = { mode ->
@@ -187,6 +204,7 @@ class ReaderService : Service() {
                 if (ReaderState.realEnabled) {
                     ReaderState.enabledAt = System.currentTimeMillis()
                     ReaderState.status = "Announcements on - ${mode.name}"
+                    refreshDirectFeed()
                 }
             }
         }
@@ -206,6 +224,7 @@ class ReaderService : Service() {
         fresh.clear()
         freshMountain.clear()
         ReaderState.realEnabled = true
+        refreshDirectFeed()
         ReaderState.status = "Announcements on - ${ReaderState.mode.name}"
     }
     private fun allowed(): Boolean = ProbeState.listenerConnected && nm.areNotificationsEnabled() &&
@@ -438,6 +457,7 @@ class ReaderService : Service() {
     }
     private fun clearSession() {
         active = false
+        liftPoller.stop()
         h.removeCallbacksAndMessages(null)
         clearUtterance()
         pending.clear()
@@ -470,6 +490,7 @@ class ReaderService : Service() {
     override fun onDestroy() {
         if (active) ReaderState.status = "Reader stopped by Android"
         clearSession()
+        liftPoller.close()
         audio.unregisterAudioDeviceCallback(devices)
         super.onDestroy()
     }

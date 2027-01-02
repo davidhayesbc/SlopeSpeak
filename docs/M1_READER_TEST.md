@@ -2,7 +2,7 @@
 
 Test while stationary on an Android 16 or newer Pixel with harmless messages.
 The reader remains off whenever the process restarts; no real message text or
-synthesized audio is persisted. The notification-only reader has no Internet permission.
+synthesized audio is persisted. Normal notification reading remains offline; only the separately enabled WB live lift source uses Internet during a ride.
 
 1. Install the signed preview from the release page. Open Diagnostics and grant
    Android notification access plus permission for SlopeSpeak's own notifications.

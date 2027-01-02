@@ -20,6 +20,8 @@ object ReaderState {
     var received by mutableStateOf(0)
     var mountainReceived by mutableStateOf(0)
     var mountainQueued by mutableStateOf(0)
+    var liftFeedStatus by mutableStateOf("Not polling")
+    var liftFeedTransitions by mutableStateOf(0)
     var lastDecision by mutableStateOf("No message received yet")
     var reasons by mutableStateOf<Map<String, Int>>(emptyMap())
         private set

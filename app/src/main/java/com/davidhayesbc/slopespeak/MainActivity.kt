@@ -229,6 +229,7 @@ fun SlopeSpeakShell() {
                             appendLine("Last notification decision: ${ReaderState.lastDecision}")
                             ReaderState.reasons.toSortedMap().forEach { (reason, count) -> appendLine("$reason: $count") }
                             appendLine("Mountain notifications: ${ReaderState.mountainReceived} received; ${ReaderState.mountainQueued} queued")
+                            appendLine("WB live feed: ${ReaderState.liftFeedStatus}; ${ReaderState.liftFeedTransitions} transitions; interval ${RuleStore.mountain.pollInterval.label}")
                             MountainSource.entries.forEach { source -> appendLine("${source.label}: ${RuleStore.mountain.modes[source]?.label ?: "Off"}") }
                             MessageSource.entries.forEach { source ->
                                 val policy = RuleStore.apps[source]
@@ -278,7 +279,7 @@ fun SlopeSpeakShell() {
                     StatusCard("Queue", "${ReaderState.queueDepth} waiting")
                     StatusCard("Announcements", "${ReaderState.announced} played · ${ReaderState.skipped} suppressed")
                     StatusCard("Notifications without a taggable ID", ReaderState.unidentified.toString())
-                    StatusCard("Network", "No Internet permission")
+                    StatusCard("WB live lift feed", "${ReaderState.liftFeedStatus}; ${ReaderState.liftFeedTransitions} transitions")
                     StatusCard("Build", "${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})")
                 }
             }

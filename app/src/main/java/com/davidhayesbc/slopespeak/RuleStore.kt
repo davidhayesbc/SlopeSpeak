@@ -108,7 +108,8 @@ object RuleStore {
             },
             readSet("lifts", AlpineLift.entries, defaults.lifts),
             readSet("statuses", LiftStatus.entries, defaults.statuses),
-            readSet("operations", OperationsKind.entries, defaults.operations)
+            readSet("operations", OperationsKind.entries, defaults.operations),
+            LiftPollInterval.entries.firstOrNull { it.name == row.optString("pollInterval") } ?: defaults.pollInterval
         )
     }
     private fun mountainJson(): JSONObject {
@@ -118,6 +119,7 @@ object RuleStore {
             .put("lifts", JSONArray(mountain.lifts.map { it.name }))
             .put("statuses", JSONArray(mountain.statuses.map { it.name }))
             .put("operations", JSONArray(mountain.operations.map { it.name }))
+            .put("pollInterval", mountain.pollInterval.name)
     }
     private fun persist(context: Context) {
         // Invalidate already prepared speech before any new policy takes effect.
