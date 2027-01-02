@@ -98,7 +98,14 @@ object ReaderRules {
     fun phrase(rule: ConversationRule, sender: String?, body: String?, groupTitle: String? = null,
         announceGroup: Boolean = false): String? {
         val text = safe(body ?: return null)
-        val person = safe(sender ?: return null)
+        val rawPerson = safe(sender ?: return null)
+        // WhatsApp prefixes unsaved sender display names with '~'. Remove it
+        // only from the spoken sender label, not group names, text or identities.
+        val person = when (rule.key.source) {
+            MessageSource.WhatsApp, MessageSource.WhatsAppBusiness ->
+                rawPerson.trimStart { it == '~' || it.isWhitespace() }
+            else -> rawPerson
+        }
         if (text.isBlank() || person.isBlank() || placeholder.matches(text) ||
             secret.containsMatchIn(text) || secret.containsMatchIn(person)) return null
         // Caller supplies group context only for an explicitly titled, stable group conversation.
