@@ -129,25 +129,34 @@ class ReaderService : Service() {
             } else if (active) ReaderState.suppressed("Duplicate, stale or unavailable event ignored")
         }
         ReaderState.receiveMountain = { alert, time, notificationKey ->
-            if (active && ReaderState.realEnabled && allowed() && connected() &&
-                MountainRules.allowed(RuleStore.mountain, alert, ReaderState.mode) &&
-                freshMountain.accept(alert, time, ReaderState.enabledAt, System.currentTimeMillis())) {
-                val lift = (alert as? MountainAlert.Lift)?.lift
-                if (lift != null) {
-                    // A newer explicit report supersedes an older queued report for that lift.
-                    pending.removeAll { it.lift == lift }
-                    ReaderState.queueDepth = pending.size
-                    if (currentLift == lift) clearUtterance()
+            if (active && ReaderState.realEnabled && allowed() && connected()) {
+                val now = System.currentTimeMillis()
+                val result = freshMountain.receive(RuleStore.mountain, alert, ReaderState.mode, time,
+                    ReaderState.enabledAt, now, supersede = { lift ->
+                        // Any fresh changed state supersedes older speech, even if this state is muted.
+                        pending.removeAll { it.lift == lift }
+                        ReaderState.queueDepth = pending.size
+                        if (currentLift == lift) {
+                            clearUtterance()
+                            ReaderState.status = "Announcements on - ${ReaderState.mode.name}"
+                        }
+                    }, announce = {
+                        val lift = (alert as? MountainAlert.Lift)?.lift
+                        if (pending.size < 4) {
+                            pending.addLast(Item(alert.phrase, SystemClock.elapsedRealtime() - (now - time).coerceAtLeast(0L),
+                                false, notificationKey, lift))
+                            ReaderState.mountainQueued++
+                            ReaderState.queueDepth = pending.size
+                        } else ReaderState.suppressed("Queue full; mountain alert ignored")
+                    })
+                when (result) {
+                    MountainDelivery.Filtered -> ReaderState.suppressed("Mountain lift or category filtered")
+                    MountainDelivery.DuplicateOrStale -> ReaderState.suppressed("Duplicate, stale or unavailable mountain alert ignored")
+                    MountainDelivery.SilentTransition -> ReaderState.suppressed("Mountain state updated; announcement filtered")
+                    MountainDelivery.Announce -> Unit
                 }
-                if (pending.size < 4) {
-                    pending.addLast(Item(alert.phrase, SystemClock.elapsedRealtime() - (System.currentTimeMillis() - time).coerceAtLeast(0L), false, notificationKey, lift))
-                    ReaderState.mountainQueued++
-                    ReaderState.queueDepth = pending.size
-                    drain()
-                } else {
-                    ReaderState.suppressed("Queue full; mountain alert ignored")
-                    drain()
-                }
+                // Also resume unrelated queued speech after a muted state cancels active speech.
+                drain()
             } else if (active) ReaderState.suppressed("Duplicate, stale or unavailable mountain alert ignored")
         }
         ReaderState.cancelNotification = { key ->

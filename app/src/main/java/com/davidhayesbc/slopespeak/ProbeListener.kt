@@ -127,7 +127,8 @@ class ProbeListener : NotificationListenerService() {
             ?: return ReaderState.suppressed("Sensitive, unavailable or inconsistent mountain text ignored")
         val alert = MountainRules.classify(source, title, body)
             ?: return ReaderState.suppressed("Mountain alert format unrecognized")
-        if (!MountainRules.allowed(policy, alert, ReaderState.mode))
+        // A selected lift's muted status still matters for a later reopening.
+        if (!MountainRules.observes(policy, alert, ReaderState.mode))
             return ReaderState.suppressed("Mountain lift or category filtered")
         ReaderState.receiveMountain?.invoke(alert, time, sbn.key)
     }

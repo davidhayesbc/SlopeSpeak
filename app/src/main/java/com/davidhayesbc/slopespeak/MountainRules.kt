@@ -145,11 +145,15 @@ object MountainRules {
         if (clean.length > 78) return null
         return MountainAlert.Operations(source, kind, clean)
     }
-    fun allowed(policy: MountainPolicy, alert: MountainAlert, mode: Mode): Boolean =
+    /** Selected lift states are observed even when their announcements are muted. */
+    fun observes(policy: MountainPolicy, alert: MountainAlert, mode: Mode): Boolean =
         policy.enabled(alert.source, mode) && when (alert) {
-            is MountainAlert.Lift -> alert.lift in policy.lifts && alert.status in policy.statuses
+            is MountainAlert.Lift -> alert.lift in policy.lifts
             is MountainAlert.Operations -> alert.kind in policy.operations
         }
+
+    fun allowed(policy: MountainPolicy, alert: MountainAlert, mode: Mode): Boolean =
+        observes(policy, alert, mode) && (alert !is MountainAlert.Lift || alert.status in policy.statuses)
 }
 
 /** RAM-only per-ride dedupe. Same lift/status across sources is one announcement.
@@ -177,5 +181,22 @@ class FreshMountainAlerts(private val maxAgeMs: Long = 30_000, private val maxOp
             }
         }
     }
+    /**
+     * Observe the eligible explicit report before applying the speech-state filter.
+     * A muted transition invalidates older speech for its lift but never queues itself.
+     * Both callbacks run only after source, mode, lift/category and freshness checks.
+     */
+    fun receive(policy: MountainPolicy, alert: MountainAlert, mode: Mode, time: Long, armedAt: Long,
+        now: Long, supersede: (AlpineLift) -> Unit, announce: () -> Unit): MountainDelivery {
+        if (!MountainRules.observes(policy, alert, mode)) return MountainDelivery.Filtered
+        if (!accept(alert, time, armedAt, now)) return MountainDelivery.DuplicateOrStale
+        if (alert is MountainAlert.Lift) supersede(alert.lift)
+        if (!MountainRules.allowed(policy, alert, mode)) return MountainDelivery.SilentTransition
+        announce()
+        return MountainDelivery.Announce
+    }
+
     fun clear() { last.clear(); operations.clear() }
 }
+
+enum class MountainDelivery { Filtered, DuplicateOrStale, SilentTransition, Announce }
