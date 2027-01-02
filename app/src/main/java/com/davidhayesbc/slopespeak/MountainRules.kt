@@ -4,11 +4,12 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /** Only verified package IDs. Enabling an app does not authorize arbitrary notifications. */
-enum class MountainSource(val label: String, val pkg: String) {
+enum class MountainSource(val label: String, val pkg: String?) {
     Epic("My Epic", "com.vailresorts.epicmix"),
-    PeakLive("Peak Live", "io.gonative.android.eobkdz");
+    PeakLive("Peak Live", "io.gonative.android.eobkdz"),
+    Direct("WB live lift feed", null);
     companion object {
-        fun fromPackage(pkg: String) = entries.firstOrNull { it.pkg == pkg }
+        fun fromPackage(pkg: String) = entries.firstOrNull { it.pkg != null && it.pkg == pkg }
     }
 }
 
@@ -29,7 +30,8 @@ data class MountainPolicy(
     val modes: Map<MountainSource, RuleMode> = MountainSource.entries.associateWith { RuleMode.Off },
     val lifts: Set<AlpineLift> = AlpineLift.entries.toSet(),
     val statuses: Set<LiftStatus> = LiftStatus.entries.toSet(),
-    val operations: Set<OperationsKind> = OperationsKind.entries.toSet()
+    val operations: Set<OperationsKind> = OperationsKind.entries.toSet(),
+    val pollInterval: LiftPollInterval = LiftPollInterval.Standard
 ) {
     fun enabled(source: MountainSource, mode: Mode): Boolean = when (modes[source] ?: RuleMode.Off) {
         RuleMode.Off -> false
@@ -43,7 +45,7 @@ sealed interface MountainAlert {
     val source: MountainSource
     val phrase: String
     data class Lift(override val source: MountainSource, val lift: AlpineLift, val status: LiftStatus) : MountainAlert {
-        override val phrase: String get() = "${source.label} reports ${lift.label} " + when (status) {
+        override val phrase: String get() = "${if (source == MountainSource.Direct) "Whistler Blackcomb" else source.label} reports ${lift.label} " + when (status) {
             LiftStatus.Open -> "open"
             LiftStatus.Closed -> "closed"
             LiftStatus.Hold -> "on hold"
@@ -116,6 +118,7 @@ object MountainRules {
         return null
     }
     fun classify(source: MountainSource, title: String?, body: String?): MountainAlert? {
+        if (source.pkg == null) return null // Direct sources never originate in notifications.
         // Reject hidden, empty, credential-like and oversized payloads before parsing.
         if (title == null || body == null || title.length > 160 || body.length > 512) return null
         if (ReaderRules.safeAlias(title) == null || ReaderRules.safeAlias(body) == null) return null

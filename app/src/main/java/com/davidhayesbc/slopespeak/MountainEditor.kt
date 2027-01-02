@@ -14,18 +14,31 @@ import androidx.compose.ui.unit.dp
 fun MountainEditor() {
     val context = LocalContext.current
     val policy = RuleStore.mountain
-    Text("Mountain notifications", style = MaterialTheme.typography.titleLarge)
-    Text("Opt in to alerts posted by your mountain apps. No polling or Internet access. Enable alerts in the source app first.")
+    Text("Mountain sources", style = MaterialTheme.typography.titleLarge)
+    Text("Choose a live feed or notifications from mountain apps. All sources start off.")
     MountainSource.entries.forEach { source ->
         OutlinedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(source.label, style = MaterialTheme.typography.titleMedium)
+                if (source == MountainSource.Direct) {
+                    Text("Use only with feed-provider permission. Checks during a verified ride; no chat data sent.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(ReaderState.liftFeedStatus, style = MaterialTheme.typography.bodySmall)
+                }
                 Choice((policy.modes[source] ?: RuleMode.Off).label, RuleMode.entries.map { it.label }) { value ->
                     RuleStore.updateMountain(context, policy.copy(modes =
                         policy.modes + (source to RuleMode.entries.first { it.label == value })))
                 }
             }
         }
+    }
+    if ((policy.modes[MountainSource.Direct] ?: RuleMode.Off) != RuleMode.Off) {
+        Text("Live feed polling interval", style = MaterialTheme.typography.titleMedium)
+        Choice(policy.pollInterval.label, LiftPollInterval.entries.map { it.label }) { value ->
+            RuleStore.updateMountain(context, policy.copy(
+                pollInterval = LiftPollInterval.entries.first { it.label == value }))
+        }
+        Text("First snapshot is silent. Connection failures retry more slowly.", style = MaterialTheme.typography.bodySmall)
     }
     Text("Alert types", style = MaterialTheme.typography.titleLarge)
     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -45,7 +58,7 @@ fun MountainEditor() {
         }
     }
     Text("Whistler Blackcomb alpine lifts", style = MaterialTheme.typography.titleLarge)
-    Text("Choose which lift reports to hear. These are explicit notifications, not a live lift-status feed.")
+    Text("Choose which lift reports to hear. Live feed announces changes only, not an initial list of open lifts.")
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -64,7 +77,7 @@ fun MountainEditor() {
             }
         }
     }
-    Text("Supported app packages are verified; actual Android push delivery and formats still need phone testing. Unknown formats are ignored; check Diagnostics. For WB text messages, tag the verified conversation in Chats.")
+    Text("Optional mountain-app pushes still depend on Android delivery. For WB text messages, tag the verified conversation in Chats. Check Diagnostics; follow actual lift signs and patrol guidance.")
 }
 @Composable
 private fun MountainCheck(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
