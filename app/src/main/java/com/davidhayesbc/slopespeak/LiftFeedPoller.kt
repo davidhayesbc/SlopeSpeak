@@ -16,15 +16,15 @@ internal class LiftFeedPoller(
     private var generation = 0
     private var job: Future<*>? = null
     private var scheduled: Runnable? = null
-    private var interval = 60_000L
+    private var interval = LiftPollInterval.Standard
     private var tracker = LiftTransitions(150_000)
     private var failures = 0
     private var running = false
 
-    fun start(seconds: Long) {
+    fun start(selectedInterval: LiftPollInterval) {
         stop()
-        interval = seconds.coerceIn(30, 120) * 1_000
-        tracker = LiftTransitions(interval * 2 + 30_000)
+        interval = selectedInterval
+        tracker = LiftTransitions(interval.seconds * 2_000 + 30_000)
         failures = 0
         running = true
         updateStatus("Waiting for first live snapshot")
@@ -44,12 +44,12 @@ internal class LiftFeedPoller(
                         tracker.invalidate()
                         failures = (failures + 1).coerceAtMost(4)
                         updateStatus("Feed unavailable or stale; retrying quietly")
-                        schedule((interval * (1L shl failures)).coerceAtMost(300_000))
+                        schedule(interval.delayMs(failures))
                     } else {
                         failures = 0
-                        updateStatus("Live: ${snapshot.states.size} alpine lifts; every ${interval / 1000}s")
+                        updateStatus("Live: ${snapshot.states.size} alpine lifts; every ${interval.label}")
                         onTransitions(changes, now)
-                        if (running && token == generation && canPoll()) schedule(interval)
+                        if (running && token == generation && canPoll()) schedule(interval.delayMs(0))
                     }
                 }
             }

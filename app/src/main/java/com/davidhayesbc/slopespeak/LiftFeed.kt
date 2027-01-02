@@ -20,7 +20,15 @@ internal data class LiftSnapshot(val updatedMs: Long, val states: Map<AlpineLift
 internal interface LiftFeedProvider { fun fetch(): LiftSnapshot? }
 
 enum class LiftPollInterval(val label: String, val seconds: Long) {
-    Fast("30 seconds", 30), Standard("1 minute", 60), Slow("2 minutes", 120)
+    Fast("30 seconds", 30), Standard("1 minute", 60), Slow("2 minutes", 120),
+    Five("5 minutes", 300), Ten("10 minutes", 600), Fifteen("15 minutes", 900),
+    Thirty("30 minutes", 1800), Hour("60 minutes", 3600);
+    fun delayMs(failures: Int): Long {
+        val base = seconds * 1000
+        if (failures <= 0) return base
+        // Never poll more often than requested, including interval > 5 minutes.
+        return (base * (1L shl failures.coerceIn(1, 4))).coerceAtMost(maxOf(300_000L, base * 2))
+    }
 }
 
 /** Exact names and mountain identity from the WB lift XML schema, not wait-time/speed inference. */

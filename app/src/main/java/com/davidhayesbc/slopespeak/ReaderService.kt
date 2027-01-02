@@ -55,7 +55,7 @@ class ReaderService : Service() {
     private fun directFeedAllowed() = active && ReaderState.realEnabled && allowed() && connected() &&
         RuleStore.mountain.enabled(MountainSource.Direct, ReaderState.mode) && RuleStore.mountain.lifts.isNotEmpty()
     private fun refreshDirectFeed() {
-        if (directFeedAllowed()) liftPoller.start(RuleStore.mountain.pollInterval.seconds)
+        if (directFeedAllowed()) liftPoller.start(RuleStore.mountain.pollInterval)
         else liftPoller.stop()
     }
     private data class Item(val phrase: String, val at: Long, val welcome: Boolean, val key: String? = null,

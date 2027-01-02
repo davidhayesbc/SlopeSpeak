@@ -86,11 +86,11 @@ class ShellUiTest {
         rule.onAllNodesWithText("Off  ▾")[2].performScrollTo().performClick()
         rule.onNodeWithText("Work only", substring = false).performClick()
         rule.onNodeWithText("1 minute  ▾").performScrollTo().performClick()
-        rule.onNodeWithText("30 seconds", substring = false).performClick()
-        rule.onNodeWithText("30 seconds  ▾").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("60 minutes", substring = false).performScrollTo().performClick()
+        rule.onNodeWithText("60 minutes  ▾").performScrollTo().assertIsDisplayed()
         rule.activityRule.scenario.recreate()
-        rule.onNodeWithText("30 seconds  ▾").performScrollTo().assertIsDisplayed()
-        rule.runOnIdle { org.junit.Assert.assertEquals(LiftPollInterval.Fast, RuleStore.mountain.pollInterval) }
+        rule.onNodeWithText("60 minutes  ▾").performScrollTo().assertIsDisplayed()
+        rule.runOnIdle { org.junit.Assert.assertEquals(LiftPollInterval.Hour, RuleStore.mountain.pollInterval) }
         rule.onNodeWithText("Work only  ▾").performScrollTo().performClick()
         rule.onNodeWithText("Off", substring = false).performClick()
         rule.onAllNodesWithText("Off  ▾").assertCountEquals(3)

@@ -57,6 +57,17 @@ class LiftFeedTest {
         assertEquals(emptyList<MountainAlert.Lift>(),
             tracker.observe(snap(t + 500_000, AlpineLift.Peak to LiftStatus.Open), t + 500_000))
     }
+    @Test fun pollingIntervalsAndBackoffNeverSpeedUpLongIntervals() {
+        assertEquals(listOf(30L, 60L, 120L, 300L, 600L, 900L, 1800L, 3600L),
+            LiftPollInterval.entries.map { it.seconds })
+        LiftPollInterval.entries.forEach { interval ->
+            assertEquals(interval.seconds * 1000, interval.delayMs(0))
+            assertTrue(interval.delayMs(1) >= interval.delayMs(0))
+            assertTrue(interval.delayMs(4) >= interval.delayMs(1))
+            assertTrue(interval.delayMs(99) <= 7_200_000L)
+        }
+        assertEquals(7_200_000L, LiftPollInterval.Hour.delayMs(1))
+    }
     @Test fun directSourceCannotBeImpersonatedByNotificationsAndIsOffByDefault() {
         val direct = MountainAlert.Lift(MountainSource.Direct, AlpineLift.Peak, LiftStatus.Open)
         assertNull(MountainSource.fromPackage(""))
