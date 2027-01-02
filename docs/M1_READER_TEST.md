@@ -66,3 +66,6 @@ media-only and suspected credential text are suppressed. Heuristics cannot
 identify all secrets: leave message text off for sensitive conversations.
 Physical route/lock screen verification is not implied by emulator CI.
 Android 29-35 retain the M0 synthetic test; actual reader needs Android 36.
+## Diagnosing notification posts with no speech
+
+An app notification callback may be a group summary, ongoing service notification or another event, rather than an incoming message. Copy diagnostics distinguishes all supported messaging-app posts from eligible message candidates and announcements played (including mountain alerts). It gives fixed per-app rejection reasons, not chat names, titles, message bodies, notification keys or identifiers. A missing category or social category is not itself a denial; it must still have the explicit, fresh MessagingStyle child and pass the existing profile, visibility, ranking, conversation ID, Work/Muted, sensitive-text and route rules. No plain title/text fallback. Group summaries, ongoing and secret notifications are still ignored and reported separately. Test a new harmless individual message and a group message while stationary, then verify Work-tagged and Muted chats remain silent in Leisure.

@@ -42,7 +42,7 @@ class LiftFeedAndroidTest {
         try {
             instrumentation.runOnMainSync {
                 poller = LiftFeedPoller(Handler(Looper.getMainLooper()), provider, { allowed },
-                    { if (it.startsWith("Live:")) delivered.incrementAndGet() }, { _, _ -> delivered.incrementAndGet() })
+                    { if (it.startsWith("Live:")) delivered.incrementAndGet() }, { _, _ -> delivered.incrementAndGet() }, { delivered.incrementAndGet() })
                 poller.start(LiftPollInterval.Fast)
             }
             assertTrue(started.await(5, TimeUnit.SECONDS))
