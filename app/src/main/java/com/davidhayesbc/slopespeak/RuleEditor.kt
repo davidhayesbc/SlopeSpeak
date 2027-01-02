@@ -9,11 +9,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun RuleEditor(notificationAccess: Boolean) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var section by rememberSaveable { mutableStateOf("Apps") }
     var chatSearch by remember { mutableStateOf("") } // Search terms are private, never persisted.
     var groupsOnly by remember { mutableStateOf(false) }
@@ -26,11 +28,11 @@ fun RuleEditor(notificationAccess: Boolean) {
     if (!notificationAccess || !ProbeState.listenerConnected) Text("Enable notification access in Diagnostics to receive messages.")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf("Apps", "Chats", "Tags").forEach { name ->
-            FilterChip(selected = section == name, onClick = { section = name },
+            FilterChip(selected = section == name, onClick = { focusManager.clearFocus(); section = name },
                 label = { Text(name) }, modifier = Modifier.weight(1f))
         }
     }
-    FilterChip(selected = section == "Mountain", onClick = { section = "Mountain" },
+    FilterChip(selected = section == "Mountain", onClick = { focusManager.clearFocus(); section = "Mountain" },
         label = { Text("Mountain alerts") }, modifier = Modifier.fillMaxWidth())
     when (section) {
         "Mountain" -> MountainEditor()

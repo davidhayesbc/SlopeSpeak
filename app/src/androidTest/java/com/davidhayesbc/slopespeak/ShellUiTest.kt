@@ -57,7 +57,7 @@ class ShellUiTest {
         rule.onNodeWithText("Ignore  ▾").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Ignore  ▾").performClick()
         rule.onNodeWithText("Brief alert", substring = false).performClick()
-        rule.onNodeWithText("Chats", substring = false).performClick()
+        rule.onNodeWithText("Chats", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("No conversations yet.", substring = true).performScrollTo().assertIsDisplayed()
         rule.runOnIdle {
             ReaderState.realEnabled = true
@@ -84,7 +84,7 @@ class ShellUiTest {
         rule.onNodeWithText("App default", substring = false).performClick()
         rule.onNodeWithText("Clear recent list").performScrollTo().performClick()
         rule.onNodeWithText("No conversations yet.", substring = true).performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Tags", substring = false).performClick()
+        rule.onNodeWithText("Tags", substring = false).performScrollTo().performClick()
         rule.onNodeWithText("Only in Work mode").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Never announces").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Mountain alerts", substring = false).performScrollTo().performClick()
