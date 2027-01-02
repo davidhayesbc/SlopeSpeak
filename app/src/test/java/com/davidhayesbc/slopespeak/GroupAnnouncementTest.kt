@@ -17,6 +17,25 @@ class GroupAnnouncementTest {
             ReaderRules.phrase(rule.copy(style = ReadStyle.Brief), "Alex", "hello", "Example group", true))
         assertEquals("Alex: hello", ReaderRules.phrase(rule, "Alex", "hello", "Alex", true))
     }
+    @Test fun whatsappDisplayNamePrefixIsRemovedOnlyFromSender() {
+        assertEquals("Example group, Alex: ~hello",
+            ReaderRules.phrase(rule, "~ Alex", "~hello", "Example group", true))
+        assertEquals("Alex: hello", ReaderRules.phrase(rule, "~Alex", "hello"))
+        assertEquals("WhatsApp, Example group: Alex",
+            ReaderRules.phrase(rule.copy(style = ReadStyle.Sender), " ~~ Alex ", "hello", "Example group", true))
+        assertEquals("WhatsApp: new message",
+            ReaderRules.phrase(rule.copy(style = ReadStyle.Brief), "~Alex", "hello"))
+        val business = rule.copy(key = ConversationKey(MessageSource.WhatsAppBusiness, "shortcut:synthetic"))
+        assertEquals("Alex: hello", ReaderRules.phrase(business, "~Alex", "hello"))
+        val messenger = rule.copy(key = ConversationKey(MessageSource.Messenger, "shortcut:synthetic"))
+        assertEquals("~Alex: hello", ReaderRules.phrase(messenger, "~Alex", "hello"))
+        assertEquals("Alex~Lee: hello", ReaderRules.phrase(rule, "Alex~Lee", "hello"))
+        assertEquals("~Example group, Alex: hello",
+            ReaderRules.phrase(rule, "~Alex", "hello", "~Example group", true))
+        assertNull(ReaderRules.phrase(rule, "~~~", "hello"))
+        assertNull(ReaderRules.phrase(rule, "~123456", "hello"))
+        assertNull(ReaderRules.phrase(rule, "~Alex", "verification code 123456"))
+    }
     @Test fun unsafeGroupNeverSpokenAndSecretsStillSuppressWholeMessage() {
         assertEquals("Alex: hello", ReaderRules.phrase(rule, "Alex", "hello", "One-time code", true))
         assertEquals("Alex: hello", ReaderRules.phrase(rule, "Alex", "hello", "content hidden", true))
