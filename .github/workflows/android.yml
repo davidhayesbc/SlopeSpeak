@@ -8,17 +8,17 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a persistently signed prerelease from main
+        description: Manually retry a persistently signed prerelease from main
         type: boolean
         required: true
-        default: true
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: false
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -36,6 +36,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
       - name: Verify official Gradle wrapper
         run: echo '81a82aaea5abcc8ff68b3dfcb58b3c3c429378efd98e7433460610fecd7ae45f  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: Set semantic version and build identity
@@ -82,7 +83,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Sign and verify release APK
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.SLOPESPEAK_KEYSTORE_B64 }}
@@ -90,7 +91,7 @@ jobs:
           EXPECTED_CERT_SHA256: ${{ vars.SLOPESPEAK_CERT_SHA256 }}
         run: bash .github/scripts/sign-preview.sh
       - name: Install and launch signed preview on emulator
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         shell: bash
         run: |
           set -euo pipefail
@@ -102,7 +103,7 @@ jobs:
           adb shell uiautomator dump /sdcard/slope-window.xml
           adb shell cat /sdcard/slope-window.xml | grep -F 'Announcements off'
       - name: Upload verified release assets
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: signed-preview-${{ github.run_id }}-${{ github.run_attempt }}
@@ -137,7 +138,7 @@ jobs:
 
   publish:
     name: Publish tested signed GitHub prerelease
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     needs: verify
     runs-on: ubuntu-24.04
     permissions:
