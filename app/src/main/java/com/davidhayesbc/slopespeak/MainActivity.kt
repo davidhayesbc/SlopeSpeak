@@ -286,9 +286,7 @@ fun SlopeSpeakShell() {
     }
     if (voicePickerOpen) VoicePicker(
         onDismiss = { voicePickerOpen = false },
-        onSelected = { voiceLabel = VoiceSettings.label(context) },
-        sampleReady = selected != null && canPost && !quiet && !ReaderState.armed,
-        onSample = { start(false) }
+        onSelected = { voiceLabel = VoiceSettings.label(context) }
     )
 }
 

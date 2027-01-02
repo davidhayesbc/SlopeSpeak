@@ -21,6 +21,10 @@ synthesized audio is persisted. The notification-only reader has no Internet per
    can forget the preference. Use Diagnostics > Play sample (including delayed
    sample for locked screen) to verify disconnect/switch behavior with harmless
    speech. Hardware testing is still essential; routing can change abruptly.
+   Home > Voice > Play sample auditions a fixed offline phrase through the current
+   media output without headset or notification permissions. It is not a headset
+   routing or gain test; stop/dismiss the dialog to stop playback. Verify it before
+   pairing a headset, and use Diagnostics for the guarded headset check.
 4. Receive harmless new messages in the supported apps without discovering each
    conversation. Brief alerts should speak only the app. Rules > Chats lists
    recent eligible conversations while a confirmed session runs. Mark one Work,
