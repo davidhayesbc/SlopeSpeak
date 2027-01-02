@@ -99,6 +99,7 @@ class ProbeAudioService : Service() {
             return START_NOT_STICKY
         }
         val delay = if (intent?.getBooleanExtra("delayed", false) == true) 10_000L else 0L
+        ProbeState.appliedGain = "Not prepared"
         ProbeState.result = if (delay > 0) "Test in 10 seconds" else "Preparing synthetic speech"
         handler.postDelayed({ if (active) initializeVoice() }, delay)
         handler.postDelayed({ if (active) finish("Test timed out") }, 45_000L)
@@ -164,7 +165,7 @@ class ProbeAudioService : Service() {
             speechStartFrame = wave.rate * 2
             finishFrame = speechStartFrame + wave.frames
             val pcm = ByteArray(finishFrame * wave.frameBytes)
-            SpeechGain.boostPcm16(wave.pcm, speechGain)
+            ProbeState.appliedGain = SpeechGain.boostPcm16(wave.pcm, speechGain).label()
             wave.pcm.copyInto(pcm, speechStartFrame * wave.frameBytes)
             val track = AudioTrack.Builder().setAudioAttributes(attributes)
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)

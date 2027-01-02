@@ -113,6 +113,7 @@ class ReaderService : Service() {
             .addAction(Notification.Action.Builder(null, "Stop ride", stop).build()).build())
         selected = intent?.getIntExtra("device", -1) ?: -1
         gain = SpeechGain.percent(intent?.getIntExtra("gain", SpeechGain.DEFAULT_PERCENT) ?: SpeechGain.DEFAULT_PERCENT)
+        ProbeState.appliedGain = "Not prepared"
         ReaderState.mode = if (intent?.getStringExtra("mode") == Mode.Work.name) Mode.Work else Mode.Leisure
         if (Build.VERSION.SDK_INT < 36 || !allowed() || ProbeState.busy || !connected()) {
             end("Cannot start: Android 16+, listener, selected headset and normal audio required")
@@ -357,7 +358,7 @@ class ReaderService : Service() {
         }
         try {
             samples = wave.pcm
-            SpeechGain.boostPcm16(wave.pcm, gain)
+            ProbeState.appliedGain = SpeechGain.boostPcm16(wave.pcm, gain).label()
             val output = bluetoothOutputs(audio).firstOrNull { it.id == selected }
                 ?: return end("Selected output disconnected")
             if (!allowed()) return end("Audio context unavailable")

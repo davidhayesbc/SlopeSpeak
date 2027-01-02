@@ -197,9 +197,9 @@ fun SlopeSpeakShell() {
                             }
                         },
                         valueRange = SpeechGain.MIN_PERCENT.toFloat()..SpeechGain.MAX_PERCENT.toFloat(),
-                        steps = 13, enabled = !ProbeState.busy && !ReaderState.armed,
+                        steps = SpeechGain.SLIDER_STEPS, enabled = !ProbeState.busy && !ReaderState.armed,
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Speech volume" })
-                    Text("Above 100% boosts speech with peak limiting. Music and system volume stay unchanged.")
+                    Text("Above 100% boosts speech with peak limiting. Start low and increase gradually. Music and system volume stay unchanged.")
                     OutlinedButton(onClick = { voicePickerOpen = true }, enabled = !ReaderState.armed && !ProbeState.busy,
                         modifier = Modifier.fillMaxWidth()) { Text("Voice: $voiceLabel") }
                     if (quiet) Text("Announcements require normal ringer, no call and Do Not Disturb off.")
@@ -224,6 +224,7 @@ fun SlopeSpeakShell() {
                             appendLine("Selected headset remembered: ${outputs.any { it.id == selected && HeadsetSetup.preferred(context, it) }}")
                             appendLine("Session: ${ReaderState.status}; armed: ${ReaderState.armed}; announcing: ${ReaderState.realEnabled}")
                             appendLine("Mode: ${state.mode.name}; gain: $speechGain%; route: ${ProbeState.route}")
+                            appendLine("Last prepared speech: ${ProbeState.appliedGain}")
                             appendLine("Voice preference: $voiceLabel; actual: ${ProbeState.voice}; synthetic test: ${ProbeState.result}")
                             appendLine("Messaging app posts: ${ReaderState.received}; eligible messages: ${ReaderState.messageEligible}; announcements played: ${ReaderState.announced}; suppressed events: ${ReaderState.skipped}; queue: ${ReaderState.queueDepth}; no ID: ${ReaderState.unidentified}")
                             MessageSource.entries.forEach { source ->
@@ -282,6 +283,7 @@ fun SlopeSpeakShell() {
                     if (quiet) Text("Announcements require normal ringer, no call and Do Not Disturb off.")
                     StatusCard("Audio route", ProbeState.route)
                     StatusCard("Text-to-speech", ProbeState.voice)
+                    StatusCard("Last prepared speech gain", ProbeState.appliedGain)
                     StatusCard("Last test", ProbeState.result)
                     StatusCard("Reader session", ReaderState.status)
                     StatusCard("Messaging app posts", "${ReaderState.received} posts · ${ReaderState.messageEligible} eligible messages")

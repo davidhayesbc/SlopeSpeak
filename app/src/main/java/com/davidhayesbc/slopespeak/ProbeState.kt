@@ -12,6 +12,7 @@ object ProbeState {
     var result by mutableStateOf("Not tested")
     var voice by mutableStateOf("Not tested")
     var route by mutableStateOf("Not tested")
+    var appliedGain by mutableStateOf("Not prepared")
 }
 
 object RouteGate {

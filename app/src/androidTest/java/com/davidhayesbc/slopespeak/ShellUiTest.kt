@@ -29,6 +29,11 @@ class ShellUiTest {
         rule.activityRule.scenario.recreate()
         rule.onNodeWithText("Speech volume: 50%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Speech volume").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(300f) }
+        rule.onNodeWithText("Speech volume: 300%").performScrollTo().assertIsDisplayed()
+        rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("Speech volume: 300%").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Speech volume").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(120f) }
         rule.onNodeWithText("Speech volume: 120%").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Voice: Automatic").performScrollTo().performClick()
