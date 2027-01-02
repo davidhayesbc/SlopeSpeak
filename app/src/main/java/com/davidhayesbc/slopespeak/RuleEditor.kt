@@ -37,16 +37,27 @@ fun RuleEditor(notificationAccess: Boolean) {
     when (section) {
         "Mountain" -> MountainEditor()
         "Apps" -> {
-            Text("App defaults", style = MaterialTheme.typography.titleLarge)
-            Text("Brief alerts announce the app only. Ignore stops every rule for that app.")
-            MessageSource.entries.forEach { source ->
-                val policy = RuleStore.apps.getValue(source)
+            Text("Messaging apps", style = MaterialTheme.typography.titleLarge)
+            Text("Installed apps and other apps that send conversation notifications. New sources are ignored until enabled.")
+            LaunchedEffect(Unit) { SourceDiscovery.refreshInstalled(context) }
+            TextButton(onClick = { SourceDiscovery.refreshInstalled(context) }) { Text("Refresh installed apps") }
+            val sources = SourceDiscovery.visible(RuleStore.configured)
+            if (sources.isEmpty()) Text("No messaging apps detected yet. Receive a message during an active ride to discover other apps.")
+            sources.forEach { source ->
+                val policy = RuleStore.policy(source)
                 OutlinedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(source.label, style = MaterialTheme.typography.titleMedium)
+                        Text(when {
+                            source in SourceDiscovery.installed -> "Installed messaging app"
+                            source in SourceDiscovery.observed -> "Detected conversation notifications"
+                            else -> "Saved app (not currently detected)"
+                        }, style = MaterialTheme.typography.bodySmall)
+                        if (MessageSource.fromPackage(source.pkg) == null && source.label != source.pkg)
+                            Text(source.pkg, style = MaterialTheme.typography.bodySmall)
                         Choice(
                             if (policy.enabled) policy.style.label else "Ignore",
-                            listOf("Ignore") + ReadStyle.entries.map { it.label }
+                            listOf("Ignore") + ReadStyle.entries.map { it.label }, description = "Reading policy for ${source.label}"
                         ) { choice ->
                             val style = ReadStyle.entries.firstOrNull { it.label == choice }
                             RuleStore.updateApp(context, source,
@@ -94,7 +105,7 @@ fun RuleEditor(notificationAccess: Boolean) {
                             Text(existing?.alias ?: candidate.alias, style = MaterialTheme.typography.titleMedium)
                             Text(if (candidate.isGroup || existing?.isGroup == true) "${candidate.key.source.label} · Group" else candidate.key.source.label,
                                 style = MaterialTheme.typography.bodySmall)
-                            if (!RuleStore.apps.getValue(candidate.key.source).enabled)
+                            if (!RuleStore.policy(candidate.key.source).enabled)
                                 Text("App ignored", style = MaterialTheme.typography.bodySmall)
                             Choice(label, listOf("App default") + ConversationTag.entries.map { it.label } + "Custom") { value ->
                                 if (value == label) return@Choice
@@ -102,7 +113,7 @@ fun RuleEditor(notificationAccess: Boolean) {
                                     "App default" -> RuleStore.remove(context, candidate.key)
                                     "Custom" -> RuleStore.update(context, ConversationRule(candidate.key,
                                         existing?.alias ?: candidate.alias, RuleMode.Both,
-                                        RuleStore.apps.getValue(candidate.key.source).style, isGroup = candidate.isGroup || existing?.isGroup == true))
+                                        RuleStore.policy(candidate.key.source).style, isGroup = candidate.isGroup || existing?.isGroup == true))
                                     else -> ConversationTag.entries.firstOrNull { it.label == value }?.let { selected ->
                                         RuleStore.update(context, ConversationRule(candidate.key,
                                             existing?.alias ?: candidate.alias, tag = selected, isGroup = candidate.isGroup || existing?.isGroup == true))
@@ -155,10 +166,11 @@ fun RuleEditor(notificationAccess: Boolean) {
 }
 
 @Composable
-internal fun Choice(label: String, options: List<String>, select: (String) -> Unit) {
+internal fun Choice(label: String, options: List<String>, description: String? = null, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()
+            .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })) {
             Text("$label  ▾")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

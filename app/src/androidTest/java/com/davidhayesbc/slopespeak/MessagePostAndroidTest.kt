@@ -25,5 +25,15 @@ class MessagePostAndroidTest {
         val plain = NotificationCompat.Builder(context, "synthetic")
             .setSmallIcon(R.drawable.ic_slopespeak).setContentText("Harmless service notice").build()
         assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(plain))
+        assertTrue(SourceDiscovery.isConversation(chat))
+        assertFalse(SourceDiscovery.isConversation(plain))
+        chat.visibility = android.app.Notification.VISIBILITY_SECRET
+        assertFalse(SourceDiscovery.isConversation(chat))
+        chat.visibility = android.app.Notification.VISIBILITY_PRIVATE
+        chat.flags = chat.flags or android.app.Notification.FLAG_GROUP_SUMMARY
+        assertFalse(SourceDiscovery.isConversation(chat))
+        chat.flags = chat.flags and android.app.Notification.FLAG_GROUP_SUMMARY.inv()
+        chat.flags = chat.flags or android.app.Notification.FLAG_ONGOING_EVENT
+        assertFalse(SourceDiscovery.isConversation(chat))
     }
 }

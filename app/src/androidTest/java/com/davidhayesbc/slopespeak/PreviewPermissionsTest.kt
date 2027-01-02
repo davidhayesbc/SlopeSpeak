@@ -15,7 +15,7 @@ class PreviewPermissionsTest {
         assertTrue(Manifest.permission.INTERNET in requested)
         val denied = setOf("RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
             "ACCESS_BACKGROUND_LOCATION", "READ_SMS", "SEND_SMS", "RECEIVE_SMS", "READ_CONTACTS",
-            "READ_CALL_LOG", "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BIND_NOTIFICATION_LISTENER_SERVICE")
+            "READ_CALL_LOG", "QUERY_ALL_PACKAGES", "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "BIND_NOTIFICATION_LISTENER_SERVICE")
             .map { "android.permission.$it" }.toSet()
         assertTrue(requested.intersect(denied).isEmpty())
     }
