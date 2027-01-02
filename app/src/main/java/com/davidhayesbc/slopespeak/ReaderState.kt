@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-data class Candidate(val key: ConversationKey, val alias: String)
+data class Candidate(val key: ConversationKey, val alias: String, val isGroup: Boolean = false)
 
 /** Main-thread, process-local controls. No message body is retained in UI state. */
 object ReaderState {

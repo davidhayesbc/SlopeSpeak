@@ -5,13 +5,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 
 @Composable
 fun RuleEditor(notificationAccess: Boolean) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var section by rememberSaveable { mutableStateOf("Apps") }
+    var chatSearch by remember { mutableStateOf("") } // Search terms are private, never persisted.
+    var groupsOnly by remember { mutableStateOf(false) }
     Text("Rules", style = MaterialTheme.typography.headlineMedium)
     Text("Set a default once for each app. Tag conversations only when you need an exception.")
     if (!RuleStore.valid) {
@@ -21,11 +28,11 @@ fun RuleEditor(notificationAccess: Boolean) {
     if (!notificationAccess || !ProbeState.listenerConnected) Text("Enable notification access in Diagnostics to receive messages.")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf("Apps", "Chats", "Tags").forEach { name ->
-            FilterChip(selected = section == name, onClick = { section = name },
+            FilterChip(selected = section == name, onClick = { focusManager.clearFocus(); section = name },
                 label = { Text(name) }, modifier = Modifier.weight(1f))
         }
     }
-    FilterChip(selected = section == "Mountain", onClick = { section = "Mountain" },
+    FilterChip(selected = section == "Mountain", onClick = { focusManager.clearFocus(); section = "Mountain" },
         label = { Text("Mountain alerts") }, modifier = Modifier.fillMaxWidth())
     when (section) {
         "Mountain" -> MountainEditor()
@@ -43,8 +50,15 @@ fun RuleEditor(notificationAccess: Boolean) {
                         ) { choice ->
                             val style = ReadStyle.entries.firstOrNull { it.label == choice }
                             RuleStore.updateApp(context, source,
-                                if (style == null) policy.copy(enabled = false) else AppPolicy(true, style))
+                                if (style == null) policy.copy(enabled = false) else policy.copy(enabled = true, style = style))
                         }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Announce group name", modifier = Modifier.weight(1f))
+                            Switch(checked = policy.announceGroup, enabled = policy.enabled,
+                                onCheckedChange = { RuleStore.updateApp(context, source, policy.copy(announceGroup = it)) },
+                                modifier = Modifier.semantics { contentDescription = "Announce group name for ${source.label}" })
+                        }
+                        Text("For Sender only or Short message. Brief remains app-only.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -57,7 +71,18 @@ fun RuleEditor(notificationAccess: Boolean) {
             if (recent.isEmpty() && saved.isEmpty()) {
                 Text("No conversations yet. Start the reader and receive a message; no discovery step needed.")
             }
-            val entries = (recent + saved.map { Candidate(it.key, it.alias) }).distinctBy { it.key }
+            val allEntries = (recent + saved.map { Candidate(it.key, it.alias, it.isGroup) }).distinctBy { it.key }
+            OutlinedTextField(value = chatSearch, onValueChange = { chatSearch = it },
+                label = { Text("Find group or chat") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Find group or chat" })
+            FilterChip(selected = groupsOnly, onClick = { groupsOnly = !groupsOnly }, label = { Text("Groups only") })
+            val entries = allEntries.filter { candidate ->
+                val existing = saved.firstOrNull { it.key == candidate.key }
+                val group = candidate.isGroup || existing?.isGroup == true
+                (!groupsOnly || group) && ((existing?.alias ?: candidate.alias).contains(chatSearch.trim(), ignoreCase = true)
+                    || candidate.key.source.label.contains(chatSearch.trim(), ignoreCase = true))
+            }
+            if (allEntries.isNotEmpty() && entries.isEmpty()) Text("No matching chats.")
             if (recent.isNotEmpty()) TextButton(onClick = { ReaderState.clearRecent() }) { Text("Clear recent list") }
             entries.forEach { candidate ->
                 key(candidate.key) {
@@ -67,7 +92,7 @@ fun RuleEditor(notificationAccess: Boolean) {
                     OutlinedCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(existing?.alias ?: candidate.alias, style = MaterialTheme.typography.titleMedium)
-                            Text(candidate.key.source.label,
+                            Text(if (candidate.isGroup || existing?.isGroup == true) "${candidate.key.source.label} · Group" else candidate.key.source.label,
                                 style = MaterialTheme.typography.bodySmall)
                             if (!RuleStore.apps.getValue(candidate.key.source).enabled)
                                 Text("App ignored", style = MaterialTheme.typography.bodySmall)
@@ -77,10 +102,10 @@ fun RuleEditor(notificationAccess: Boolean) {
                                     "App default" -> RuleStore.remove(context, candidate.key)
                                     "Custom" -> RuleStore.update(context, ConversationRule(candidate.key,
                                         existing?.alias ?: candidate.alias, RuleMode.Both,
-                                        RuleStore.apps.getValue(candidate.key.source).style))
+                                        RuleStore.apps.getValue(candidate.key.source).style, isGroup = candidate.isGroup || existing?.isGroup == true))
                                     else -> ConversationTag.entries.firstOrNull { it.label == value }?.let { selected ->
                                         RuleStore.update(context, ConversationRule(candidate.key,
-                                            existing?.alias ?: candidate.alias, tag = selected))
+                                            existing?.alias ?: candidate.alias, tag = selected, isGroup = candidate.isGroup || existing?.isGroup == true))
                                     }
                                 }
                             }

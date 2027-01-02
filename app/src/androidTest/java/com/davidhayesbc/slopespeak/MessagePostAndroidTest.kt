@@ -12,13 +12,16 @@ class MessagePostAndroidTest {
         val self = Person.Builder().setName("Self").setKey("synthetic-self").build()
         val sender = Person.Builder().setName("Example sender").setKey("synthetic-sender").build()
         val style = NotificationCompat.MessagingStyle(self)
-            .addMessage("Harmless test message", System.currentTimeMillis(), sender)
+            .setGroupConversation(true).setConversationTitle("Synthetic group").addMessage("Harmless test message", System.currentTimeMillis(), sender)
         val chat = NotificationCompat.Builder(context, "synthetic")
             .setSmallIcon(R.drawable.ic_slopespeak).setStyle(style).build()
         chat.category = null
         assertNull(MessagePostGate.reject(chat.category, false, false, false))
         assertEquals("Harmless test message", NotificationCompat.MessagingStyle
             .extractMessagingStyleFromNotification(chat)?.messages?.lastOrNull()?.text?.toString())
+                val extracted = requireNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat))
+        assertTrue(extracted.isGroupConversation)
+        assertEquals("Synthetic group", extracted.conversationTitle?.toString())
         val plain = NotificationCompat.Builder(context, "synthetic")
             .setSmallIcon(R.drawable.ic_slopespeak).setContentText("Harmless service notice").build()
         assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(plain))
