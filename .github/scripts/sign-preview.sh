@@ -22,17 +22,15 @@ expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d '[:space:]:' | tr '[:upp
 grep -F "package: name='com.davidhayesbc.slopespeak' versionCode='$GITHUB_RUN_NUMBER' versionName='$SLOPESPEAK_VERSION_NAME'" "$RUNNER_TEMP/slope-badging.txt"
 if grep -q '^application-debuggable' "$RUNNER_TEMP/slope-badging.txt"; then exit 1; fi
 "$tools/aapt2" dump permissions "dist/$APK_NAME" > "$RUNNER_TEMP/slope-permissions.txt"
-if grep -E 'android.permission.(INTERNET|RECORD_AUDIO|ACCESS_FINE_LOCATION|ACCESS_BACKGROUND_LOCATION|READ_SMS|BLUETOOTH_CONNECT|BIND_NOTIFICATION_LISTENER_SERVICE)' "$RUNNER_TEMP/slope-permissions.txt"; then
-  echo 'Unexpected capability in reader preview' >&2; exit 1
-fi
+bash .github/scripts/check-preview-permissions.sh "$RUNNER_TEMP/slope-permissions.txt"
 rm -f dist/*.idsig
 (cd dist && sha256sum "$APK_NAME" > SHA256SUMS.txt)
 printf '%s\n' "$RELEASE_TAG" > dist/TAG.txt
 printf 'Version: %s\nBuild: %s\nCommit: %s\nCertificate SHA-256: %s\n' "$SLOPESPEAK_VERSION_NAME" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$cert" > dist/BUILD_INFO.txt
 cat > dist/RELEASE_NOTES.md <<EOF
-SlopeSpeak $RELEASE_TAG - M2 mountain notification preview.
+SlopeSpeak $RELEASE_TAG - M2 optional direct WB lift-feed preview.
 
-Start ride verifies the selected headset with a harmless ready phrase, then enables fresh announcements. No separate test session or confirmation. Rules > Apps/Chats/Tags supports messaging defaults and Work/Leisure restrictions. Rules > Mountain alerts enables opt-in My Epic/Peak Live sources, selected Whistler alpine lifts/statuses and operations categories. Only recognized notification shapes are read; Android per-lift push availability and actual formats still need phone validation. Home > Voice chooses an offline English voice; speech gain defaults to 120% (10-150%), with peak limiting and Android-managed music ducking. Diagnostics copies non-sensitive counters. No direct feeds, Internet permission or persistent message/audio files. See [M2 mountain test guide](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/M2_MOUNTAIN_TEST.md) and [M1 reader test guide](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/M1_READER_TEST.md). Real notifications require Android 36+.
+Start ride verifies the selected headset with a harmless ready phrase, then enables fresh announcements. No separate test session or confirmation. Rules > Apps/Chats/Tags supports messaging defaults and Work/Leisure restrictions. Rules > Mountain alerts enables opt-in My Epic/Peak Live sources, selected Whistler alpine lifts/statuses and operations categories. Only recognized notification shapes are read; Android per-lift push availability and actual formats still need phone validation. Home > Voice chooses an offline English voice; speech gain defaults to 120% (10-150%), with peak limiting and Android-managed music ducking. Diagnostics copies non-sensitive counters. The new WB live lift feed is Off by default and only polls during an explicitly started, verified ride in an enabled mode. Choose 30 seconds or 1/2/5/10/15/30/60 minutes (1 minute default). First snapshot is silent; stale or missing data is not guessed. Use only with provider permission. Internet permission is required for this optional source; normal message reading and speech remain local, with no persistent message/audio files. See [M2 mountain test guide](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/M2_MOUNTAIN_TEST.md) and [M1 reader test guide](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/M1_READER_TEST.md). Real notifications require Android 36+.
 
 Built and tested in Android CI; release certificate and APK SHA-256 verified. The install-and-launch check runs on an emulator. Physical Pixel/Chips testing of this build remains pending. Future previews signed with the same certificate can update in place.
 EOF
