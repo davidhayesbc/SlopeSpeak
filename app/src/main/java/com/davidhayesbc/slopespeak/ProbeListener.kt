@@ -30,11 +30,7 @@ class ProbeListener : NotificationListenerService() {
         }
         if (Build.VERSION.SDK_INT < 36) return
 
-        val mountainSource = MountainSource.fromPackage(sbn.packageName)
-        if (mountainSource != null) {
-            receiveMountain(sbn, rankingMap, mountainSource)
-            return
-        }
+
         val source = MessageSource.fromPackage(sbn.packageName) ?: return
         if (!ReaderState.armed || !RuleStore.valid) return
         ReaderState.recordMessagePost(source)
@@ -93,49 +89,9 @@ class ProbeListener : NotificationListenerService() {
         ReaderState.messageEligible++
         ReaderState.receiveMessage?.invoke(key, message.timestamp, phrase, sbn.key)
     }
-    /** Mountain notifications are a distinct, opt-in pipeline; no generic message fallback. */
-    private fun receiveMountain(sbn: StatusBarNotification, rankingMap: RankingMap?, source: MountainSource) {
-        if (Build.VERSION.SDK_INT < 36) return
-        if (!ReaderState.armed || !RuleStore.valid) return
-        ReaderState.mountainReceived++
-        if (!ReaderState.realEnabled) return ReaderState.suppressed("Ride starting; waiting for headset route")
-        val policy = RuleStore.mountain
-        if (!policy.enabled(source, ReaderState.mode)) return ReaderState.suppressed("Mountain source or mode disabled")
-        if (sbn.user != Process.myUserHandle()) return ReaderState.suppressed("Other profile ignored")
-        val n = sbn.notification
-        if (n.visibility == Notification.VISIBILITY_SECRET ||
-            n.flags and (Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_ONGOING_EVENT) != 0)
-            return ReaderState.suppressed("Secret, summary or ongoing notification ignored")
-        if (n.category !in listOf(null, Notification.CATEGORY_STATUS, Notification.CATEGORY_EVENT, Notification.CATEGORY_MESSAGE))
-            return ReaderState.suppressed("Not a supported mountain notification category")
-        val rank = Ranking()
-        if (rankingMap?.getRanking(sbn.key, rank) != true)
-            return ReaderState.suppressed("Notification ranking unavailable")
-        if (rank.importance < NotificationManager.IMPORTANCE_DEFAULT || !rank.matchesInterruptionFilter() ||
-            rank.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET)
-            return ReaderState.suppressed("Silent, filtered or secret notification ignored")
-        val now = System.currentTimeMillis()
-        val time = if (n.`when` > 0) minOf(n.`when`, sbn.postTime) else sbn.postTime
-        if (sbn.postTime <= ReaderState.enabledAt || sbn.postTime > now || n.`when` > now ||
-            time <= ReaderState.enabledAt || now - time > 30_000L)
-            return ReaderState.suppressed("Mountain notification timestamp not fresh")
-        // Parse only the currently exposed title and full text. Never infer hidden fields.
-        val extras = n.extras ?: return ReaderState.suppressed("Mountain notification has no visible text")
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-        val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-        val body = MountainRules.visibleBody(text, big)
-            ?: return ReaderState.suppressed("Sensitive, unavailable or inconsistent mountain text ignored")
-        val alert = MountainRules.classify(source, title, body)
-            ?: return ReaderState.suppressed("Mountain alert format unrecognized")
-        // A selected lift's muted status still matters for a later reopening.
-        if (!MountainRules.observes(policy, alert, ReaderState.mode))
-            return ReaderState.suppressed("Mountain lift or category filtered")
-        ReaderState.receiveMountain?.invoke(alert, time, sbn.key)
-    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn != null && ReaderState.realEnabled &&
-            (MessageSource.fromPackage(sbn.packageName) != null || MountainSource.fromPackage(sbn.packageName) != null))
+            MessageSource.fromPackage(sbn.packageName) != null)
             ReaderState.cancelNotification?.invoke(sbn.key)
     }
     companion object { const val PROBE_ID = 7102 }

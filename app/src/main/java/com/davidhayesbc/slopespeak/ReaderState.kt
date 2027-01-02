@@ -27,7 +27,6 @@ object ReaderState {
         received++
         sourcePosts = sourcePosts + (source to ((sourcePosts[source] ?: 0) + 1))
     }
-    var mountainReceived by mutableStateOf(0)
     var mountainQueued by mutableStateOf(0)
     var liftFeedStatus by mutableStateOf("Not polling")
     var liftFeedTransitions by mutableStateOf(0)

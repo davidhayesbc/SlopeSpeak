@@ -88,10 +88,10 @@ object RuleStore {
     fun updateMountain(context: Context, policy: MountainPolicy) {
         load(context)
         if (!valid) return
-        mountain = policy
+        mountain = policy.copy(modes = mapOf(MountainSource.Direct to (policy.modes[MountainSource.Direct] ?: RuleMode.Off)), operations = emptySet())
         persist(context)
     }
-    private fun readMountain(row: JSONObject): MountainPolicy {
+    internal fun readMountain(row: JSONObject): MountainPolicy {
         val defaults = MountainPolicy()
         val modes = row.optJSONObject("modes")
         fun <T : Enum<T>> readSet(name: String, values: List<T>, fallback: Set<T>): Set<T> {
@@ -102,13 +102,12 @@ object RuleStore {
             }.toSet()
         }
         return MountainPolicy(
-            MountainSource.entries.associateWith { source ->
-                modes?.takeIf { it.has(source.name) }?.let { RuleMode.valueOf(it.getString(source.name)) }
-                    ?: RuleMode.Off
-            },
+            // Retired My Epic / Peak Live settings are intentionally ignored on upgrade.
+            mapOf(MountainSource.Direct to (modes?.takeIf { it.has(MountainSource.Direct.name) }
+                ?.let { RuleMode.valueOf(it.getString(MountainSource.Direct.name)) } ?: RuleMode.Off)),
             readSet("lifts", AlpineLift.entries, defaults.lifts),
             readSet("statuses", LiftStatus.entries, defaults.statuses),
-            readSet("operations", OperationsKind.entries, defaults.operations),
+            emptySet(),
             LiftPollInterval.entries.firstOrNull { it.name == row.optString("pollInterval") } ?: defaults.pollInterval
         )
     }

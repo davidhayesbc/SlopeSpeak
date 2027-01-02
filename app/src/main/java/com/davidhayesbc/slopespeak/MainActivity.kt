@@ -197,9 +197,9 @@ fun SlopeSpeakShell() {
                             }
                         },
                         valueRange = SpeechGain.MIN_PERCENT.toFloat()..SpeechGain.MAX_PERCENT.toFloat(),
-                        steps = 13, enabled = !ProbeState.busy && !ReaderState.armed,
+                        steps = SpeechGain.SLIDER_STEPS, enabled = !ProbeState.busy && !ReaderState.armed,
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Speech volume" })
-                    Text("Above 100% boosts speech with peak limiting. Music and system volume stay unchanged.")
+                    Text("Above 100% boosts speech with peak limiting. Start low and increase gradually. Music and system volume stay unchanged.")
                     OutlinedButton(onClick = { voicePickerOpen = true }, enabled = !ReaderState.armed && !ProbeState.busy,
                         modifier = Modifier.fillMaxWidth()) { Text("Voice: $voiceLabel") }
                     if (quiet) Text("Announcements require normal ringer, no call and Do Not Disturb off.")
@@ -224,6 +224,7 @@ fun SlopeSpeakShell() {
                             appendLine("Selected headset remembered: ${outputs.any { it.id == selected && HeadsetSetup.preferred(context, it) }}")
                             appendLine("Session: ${ReaderState.status}; armed: ${ReaderState.armed}; announcing: ${ReaderState.realEnabled}")
                             appendLine("Mode: ${state.mode.name}; gain: $speechGain%; route: ${ProbeState.route}")
+                            appendLine("Last prepared speech: ${ProbeState.appliedGain}")
                             appendLine("Voice preference: $voiceLabel; actual: ${ProbeState.voice}; synthetic test: ${ProbeState.result}")
                             appendLine("Messaging app posts: ${ReaderState.received}; eligible messages: ${ReaderState.messageEligible}; announcements played: ${ReaderState.announced}; suppressed events: ${ReaderState.skipped}; queue: ${ReaderState.queueDepth}; no ID: ${ReaderState.unidentified}")
                             MessageSource.entries.forEach { source ->
@@ -237,11 +238,11 @@ fun SlopeSpeakShell() {
                             }
                             appendLine("Last notification decision: ${ReaderState.lastDecision}")
                             ReaderState.reasons.toSortedMap().forEach { (reason, count) -> appendLine("$reason: $count") }
-                            appendLine("Mountain notifications: ${ReaderState.mountainReceived} received; ${ReaderState.mountainQueued} queued")
+                            appendLine("Lift announcements queued: ${ReaderState.mountainQueued}")
                             val pollAge = if (ReaderState.liftFeedLastSuccess == 0L) "never"
                                 else "${(android.os.SystemClock.elapsedRealtime() - ReaderState.liftFeedLastSuccess).coerceAtLeast(0) / 1000}s ago"
                             appendLine("WB live feed: ${ReaderState.liftFeedStatus}; ${ReaderState.liftFeedPolls} accepted polls; last success $pollAge; ${ReaderState.liftFeedTransitions} selected transitions; interval ${RuleStore.mountain.pollInterval.label}")
-                            MountainSource.entries.forEach { source -> appendLine("${source.label}: ${RuleStore.mountain.modes[source]?.label ?: "Off"}") }
+                            appendLine("WB live lift feed mode: ${RuleStore.mountain.modes[MountainSource.Direct]?.label ?: "Off"}")
                             MessageSource.entries.forEach { source ->
                                 val policy = RuleStore.apps[source]
                                 appendLine("${source.label}: ${if (policy?.enabled == true) policy.style.label else "Ignore"}")
@@ -282,10 +283,11 @@ fun SlopeSpeakShell() {
                     if (quiet) Text("Announcements require normal ringer, no call and Do Not Disturb off.")
                     StatusCard("Audio route", ProbeState.route)
                     StatusCard("Text-to-speech", ProbeState.voice)
+                    StatusCard("Last prepared speech gain", ProbeState.appliedGain)
                     StatusCard("Last test", ProbeState.result)
                     StatusCard("Reader session", ReaderState.status)
                     StatusCard("Messaging app posts", "${ReaderState.received} posts · ${ReaderState.messageEligible} eligible messages")
-                    StatusCard("Mountain notifications", "${ReaderState.mountainReceived} received · ${ReaderState.mountainQueued} queued")
+                    StatusCard("Lift announcements queued", ReaderState.mountainQueued.toString())
                     StatusCard("Last notification decision", ReaderState.lastDecision)
                     StatusCard("Queue", "${ReaderState.queueDepth} waiting")
                     StatusCard("Announcements", "${ReaderState.announced} played · ${ReaderState.skipped} suppressed")

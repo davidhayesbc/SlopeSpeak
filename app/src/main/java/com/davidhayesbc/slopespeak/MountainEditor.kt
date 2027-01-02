@@ -14,22 +14,17 @@ import androidx.compose.ui.unit.dp
 fun MountainEditor() {
     val context = LocalContext.current
     val policy = RuleStore.mountain
-    Text("Mountain sources", style = MaterialTheme.typography.titleLarge)
-    Text("Choose a live feed or notifications from mountain apps. All sources start off.")
-    MountainSource.entries.forEach { source ->
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(source.label, style = MaterialTheme.typography.titleMedium)
-                if (source == MountainSource.Direct) {
-                    Text("Use only with feed-provider permission. Checks during a verified ride; no chat data sent.",
-                        style = MaterialTheme.typography.bodySmall)
-                    Text(ReaderState.liftFeedStatus, style = MaterialTheme.typography.bodySmall)
-                }
-                Choice((policy.modes[source] ?: RuleMode.Off).label, RuleMode.entries.map { it.label }) { value ->
-                    RuleStore.updateMountain(context, policy.copy(modes =
-                        policy.modes + (source to RuleMode.entries.first { it.label == value })))
-                }
+    Text("Mountain alerts", style = MaterialTheme.typography.titleLarge)
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("WB live lift feed", style = MaterialTheme.typography.titleMedium)
+            Text("Checks only during a ride. Use with feed-provider permission.",
+                style = MaterialTheme.typography.bodySmall)
+            Choice((policy.modes[MountainSource.Direct] ?: RuleMode.Off).label, RuleMode.entries.map { it.label }) { value ->
+                RuleStore.updateMountain(context, policy.copy(modes =
+                    mapOf(MountainSource.Direct to RuleMode.entries.first { it.label == value })))
             }
+            Text(ReaderState.liftFeedStatus, style = MaterialTheme.typography.bodySmall)
         }
     }
     if ((policy.modes[MountainSource.Direct] ?: RuleMode.Off) != RuleMode.Off) {
@@ -43,12 +38,6 @@ fun MountainEditor() {
     Text("Alert types", style = MaterialTheme.typography.titleLarge)
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(8.dp)) {
-            OperationsKind.entries.forEach { kind ->
-                MountainCheck(kind.label, kind in policy.operations) { enabled ->
-                    RuleStore.updateMountain(context, policy.copy(operations =
-                        if (enabled) policy.operations + kind else policy.operations - kind))
-                }
-            }
             LiftStatus.entries.forEach { status ->
                 MountainCheck(status.label, status in policy.statuses) { enabled ->
                     RuleStore.updateMountain(context, policy.copy(statuses =
@@ -77,7 +66,7 @@ fun MountainEditor() {
             }
         }
     }
-    Text("Optional mountain-app pushes still depend on Android delivery. For WB text messages, tag the verified conversation in Chats. Check Diagnostics; follow actual lift signs and patrol guidance.")
+    Text("For WB operations texts, use the SMS or WhatsApp rules. Check Diagnostics; follow actual lift signs and patrol guidance.")
 }
 @Composable
 private fun MountainCheck(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
